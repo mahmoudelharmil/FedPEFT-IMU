@@ -136,6 +136,12 @@ class FederatedRun:
         # 100 copies of a 42 MB model do not fit on the GPU.
         local_bytes = sum(self.initial_state[k].numel() * 4 for k in self.local_keys)
         self.local_on_cpu = local_bytes > 20e6
+        # One full model per client in host memory (Ditto's personal models, FedProto's local models)
+        # is kept in 16-bit floats between rounds when it would exceed 4 GB (CAPTURE-24: 106 x 42 MB),
+        # so it fits next to the rest of the machine's memory.
+        model_bytes = sum(v.numel() * 4 for v in self.initial_state.values() if v.dtype.is_floating_point)
+        big = len(data.clients) * model_bytes > 4e9 and (self.method.extra.get("ditto") or self.local_on_cpu)
+        self.host_dtype = torch.float16 if big else None
         self.default_local = {k: (self.initial_state[k].cpu() if self.local_on_cpu else self.initial_state[k])
                               for k in self.local_keys}
         # What a client without local parts of its own (a brand-new user) starts from: the
@@ -395,7 +401,13 @@ class FederatedRun:
                     weight_decay=self.fl.weight_decay, epochs=self.fl.local_epochs, batch_size=self.fl.batch_size,
                     max_steps=self.fl.max_local_steps, amp=self.amp, generator=self.gen, scaler=self.scaler,
                     prox_mu=float(self.fl.get("ditto_lambda", 1.0)), prox_ref=prox_ref, augment=self.augment)
-        client.personal_state = {k: v.detach().to("cpu", copy=True) for k, v in self.model.state_dict().items()}
+        client.personal_state = {k: self.to_host(v) for k, v in self.model.state_dict().items()}
+
+    def to_host(self, t: torch.Tensor) -> torch.Tensor:
+        """A copy in host memory (16-bit floats when self.host_dtype says so, see __init__)."""
+        if self.host_dtype is not None and t.dtype.is_floating_point:
+            return t.detach().to("cpu", dtype=self.host_dtype, copy=True)
+        return t.detach().to("cpu", copy=True)
 
     def model_path(self) -> Path:
         return (Path(self.cfg.paths.results_dir) / self.cfg.profile / "models" /
@@ -537,7 +549,7 @@ class FederatedRun:
                         global_head_weight=self.global_head_weight, global_adj=client.global_adj,
                         prox_mu=prox_mu, prox_ref=prox_ref)
             state = self.model.state_dict()
-            client.local_state = {k: (state[k].detach().to("cpu", copy=True) if self.local_on_cpu
+            client.local_state = {k: (self.to_host(state[k]) if self.local_on_cpu
                                       else state[k].detach().clone()) for k in self.local_keys}
             if personal_lora:
                 client.personal_lora = {n: (l.lora_A.detach().clone(), l.lora_B.detach().clone())
@@ -581,7 +593,7 @@ class FederatedRun:
                 t_server += time.perf_counter() - t0
                 if method.local:                                                # local parts stay on the device
                     state = self.model.state_dict()
-                    client.local_state = {k: (state[k].detach().to("cpu", copy=True) if self.local_on_cpu
+                    client.local_state = {k: (self.to_host(state[k]) if self.local_on_cpu
                                               else state[k].detach().clone()) for k in self.local_keys}
                 if self.lora_share == "A":                                      # FedSA-LoRA: B stays on the device
                     client.lora_B_local = {n: l.lora_B.detach().clone() for n, l in self.model.lora_layers.items()}
