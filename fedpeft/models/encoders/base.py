@@ -50,6 +50,10 @@ class BaseEncoder(nn.Module):
         """Module names (relative to the encoder) that get a LoRA branch."""
         raise NotImplementedError
 
+    def last_stage_prefix(self) -> str | None:
+        """Module-name prefix (relative to the encoder) of its last stage, for last-stage fine-tuning."""
+        return None
+
     def load_pretrained(self, path: str) -> int:
         """Load official weights. Returns the number of tensors that were loaded."""
         raise NotImplementedError

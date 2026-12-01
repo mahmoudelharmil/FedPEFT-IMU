@@ -20,11 +20,13 @@ from .results import Durations
 MANAGER_FILE = CONFIG_DIR / "manager.yaml"
 PY = "scripts/{}"
 
-STAGES = ["prepare", "weights", "pretrain", "centralized", "federated", "published", "ablation", "trials", "report"]
+STAGES = ["prepare", "weights", "pretrain", "centralized", "federated", "published", "ablation", "trials",
+          "revision", "seeds", "report"]
 STAGE_LABELS = {
     "prepare": "Prepare data", "weights": "Pretrained weights", "pretrain": "HALO pretraining",
     "centralized": "Centralized training", "federated": "Federated grid (FedAvg, V0–V5)",
     "published": "Published protocol", "ablation": "Ablation study", "trials": "Trials (extra user splits)",
+    "revision": "Revision: new baselines", "seeds": "Revision: five user splits",
     "report": "HTML report",
 }
 DEFAULT_MINUTES = {"prepare": 5.0, "weights": 2.0, "pretrain": 30.0, "report": 0.5}
@@ -281,7 +283,9 @@ class PlanBuilder:
                 for m in methods:
                     if m in main:
                         self.federated(ds, profile, "trials", enc, m, s, group=f"split {s}")
-        # 9 report
+        # 9-10 revision experiments
+        self.build_revision(ds, profile, cfg)
+        # 11 report
         self._add(Job(id=f"report/{profile}", dataset=ds, profile=profile, stage="report",
                       script="07_build_report.py", args=["--profile", profile],
                       label=f"Build the {dcfg['name']} HTML report",
@@ -318,6 +322,39 @@ class PlanBuilder:
                                 "method": t.get("method", "v5_proposed"), "tag": tag, "seed": s,
                                 "overrides": list(t.get("overrides") or [])})
         return out
+
+    def build_revision(self, ds: str, profile: str, cfg) -> None:
+        """Reviewer experiments (manager.yaml: revision) for the dataset's main encoder."""
+        rv = self.mcfg.get("revision") or {}
+        enc = rv.get("encoder")
+        if not rv or enc not in cfg.encoders.names:
+            return
+        for s in rv.get("seeds") or [0]:
+            for m in rv.get("federated") or []:
+                self.federated(ds, profile, "revision", enc, m, s, group="baselines")
+            for mode in rv.get("centralized") or []:
+                self.central(ds, profile, "revision", enc, mode, s, group="centralized")
+            for t in rv.get("tagged") or []:
+                self.federated(ds, profile, "revision", enc, t["method"], s, tag=t["tag"],
+                               overrides=t.get("overrides"), group="settings")
+        cs = rv.get("cross_session") or {}
+        cs_profile = (cs.get("profiles") or {}).get(ds)
+        if cs_profile:
+            for m in cs.get("federated") or []:
+                self.federated(ds, cs_profile, "revision", enc, m, 0, group="cross-session")
+            for mode in cs.get("centralized") or []:
+                self.central(ds, cs_profile, "revision", enc, mode, 0, group="cross-session")
+        ms = rv.get("more_seeds") or {}
+        for s in ms.get("seeds") or []:
+            for mode in ms.get("centralized") or []:
+                self.central(ds, profile, "seeds", enc, mode, s, group=f"split {s}")
+            for m in ms.get("federated") or []:
+                self.federated(ds, profile, "seeds", enc, m, s, group=f"split {s}")
+            if ms.get("ablation"):
+                for v in self.ablation_variants(profile, cfg):
+                    if v["encoder"] == enc and v["group"] != "rank":
+                        self.federated(ds, profile, "seeds", enc, v["method"], s, tag=v["tag"],
+                                       overrides=v["overrides"], group=f"split {s} ablation", label=v["label"])
 
     def build_ablation(self, ds: str, profile: str, cfg) -> None:
         for v in self.ablation_variants(profile, cfg):

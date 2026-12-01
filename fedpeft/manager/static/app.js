@@ -19,7 +19,8 @@ const STATUS = { done: "Done", running: "Running", queued: "Queued", pending: "Q
 const chip = (st) => `<span class="st ${esc(st === "n/a" ? "na" : st)}">${esc(STATUS[st] || st)}</span>`;
 const STAGES = [["prepare", "Prepare data"], ["weights", "Pretrained weights"], ["pretrain", "HALO pretraining"],
   ["centralized", "Centralized training"], ["federated", "Federated grid (FedAvg, V0–V5)"], ["published", "Published protocol"],
-  ["ablation", "Ablation study"], ["trials", "Trials (extra user splits)"], ["report", "HTML report"]];
+  ["ablation", "Ablation study"], ["trials", "Trials (extra user splits)"], ["revision", "Revision: new baselines"],
+  ["seeds", "Revision: five user splits"], ["report", "HTML report"]];
 const STAGE_LABEL = Object.fromEntries(STAGES);
 
 async function api(path, body) {

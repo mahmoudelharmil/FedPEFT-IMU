@@ -87,7 +87,8 @@ class Server:
                 continue
             A, B, residual, err = acc.result()
             self.lora_A[n], self.lora_B[n] = A, B
-            errors.append(err)
+            if err is not None:
+                errors.append(err)
             if residual is not None:   # exact rules: fold the leftover into the frozen weight
                 self.base[n] = self.base[n] + residual.view_as(self.base[n]).to(self.base[n].dtype)
                 self.has_residual = True

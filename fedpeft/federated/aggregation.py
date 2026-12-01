@@ -115,9 +115,20 @@ class LoRAAccumulator:
         self.sum_BA = torch.zeros(B_global.shape[0], A_global.shape[1], device=A_global.device)
         self.sum_delta = torch.zeros_like(self.sum_BA)
 
-    def add(self, A_k: torch.Tensor, B_k: torch.Tensor, w: float) -> None:
-        r = A_k.shape[0]
+    def add(self, A_k: torch.Tensor | None, B_k: torch.Tensor | None, w: float) -> None:
+        """A_k or B_k is None when only one factor is shared (FedSA-LoRA: A, FFA-LoRA: B)."""
         self.W += w
+        if A_k is None or B_k is None:
+            self.partial = True
+            if A_k is not None:
+                self.sum_A += w * pad_rows(A_k, self.r_max)
+                self.row_w[:A_k.shape[0]] += w
+            if B_k is not None:
+                self.sum_B += w * pad_cols(B_k, self.r_max)
+                self.row_w[:B_k.shape[1]] += w
+            self.shared = "A" if A_k is not None else "B"
+            return
+        r = A_k.shape[0]
         self.sum_A += w * pad_rows(A_k, self.r_max)
         self.sum_B += w * pad_cols(B_k, self.r_max)
         self.row_w[:r] += w
@@ -128,6 +139,15 @@ class LoRAAccumulator:
 
     def result(self) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None, float]:
         """Return (A, B, residual for W0 or None, relative aggregation error of the naive rule)."""
+        if getattr(self, "partial", False):
+            # Only one factor was uploaded: average it; the other keeps its global value
+            # (FFA-LoRA: the frozen A; FedSA-LoRA: B lives on the devices). No error to measure.
+            rw = self.row_w.clamp(min=1e-12)
+            if self.shared == "A":
+                A = torch.where(self.row_w[:, None] > 0, self.sum_A / rw[:, None], self.A_old)
+                return A, self.B_old, None, None
+            B = torch.where(self.row_w[None, :] > 0, self.sum_B / rw[None, :], self.B_old)
+            return self.A_old, B, None, None
         mean_BA = self.sum_BA / self.W
         # Naive per-row average (rows nobody trained keep their old value).
         rw = self.row_w.clamp(min=1e-12)
@@ -153,6 +173,11 @@ class LoRAAccumulator:
             A, B = svd_refactor(M, self.r_max)
             residual = self.s * (M - B @ A)
             return A, B, residual, naive_err
+        if self.rule == "flexlora":
+            # FlexLoRA (Bai et al., 2024): average of the clients' full products, truncated SVD;
+            # what the rank-r_max factors miss is discarded (approximate, no dense correction).
+            A, B = svd_refactor(mean_BA, self.r_max)
+            return A, B, None, naive_err
         raise ValueError(f"unknown LoRA aggregation '{self.rule}'")
 
 

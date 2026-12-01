@@ -43,6 +43,17 @@ from ..models.encoders import ENCODERS, build_encoder
 from ..utils import load_json
 
 CENTRAL_MODES = {"scratch": "From scratch", "pretrained_ft": "Pretrained + fine-tuning"}
+# Revision experiments (new baselines, participation, centralized LoRA, ...) are reported in their
+# own tables (scripts/tools/revision_results.py), not in the per-dataset report.
+REVISION_METHODS = {"v5_full", "v5_frozen", "fedbn", "fedrep", "fedproto", "flexlora", "v5_flexlora",
+                    "fedsa_lora", "ffa_lora", "v0_q8", "v0_topk", "v0_last", "v1_norm"}
+REVISION_TAGS = {"__q05", "__q10", "__globalhead"}
+
+
+def _in_report(run: dict) -> bool:
+    if "mode" in run and "method" not in run:
+        return run["mode"] in CENTRAL_MODES
+    return run.get("method") not in REVISION_METHODS and (run.get("tag") or "") not in REVISION_TAGS
 
 
 def _mean(values):
@@ -125,6 +136,8 @@ def collect_stages(cfg) -> list[dict]:
         fed = {}
         for p in sorted((base / "federated").glob("*.json")):
             r = load_json(p)
+            if not _in_report(r):
+                continue
             if r.get("tag"):
                 continue
             fed[f"{r['encoder']}|{r['method']}"] = {
@@ -141,6 +154,8 @@ def _ablation_from(cfg, profile: str) -> list[dict]:
     pts = []
     for p in sorted(base.glob("*__v3_lora_exact*__seed*.json")):
         r = load_json(p)
+        if not _in_report(r):
+            continue
         tag = r.get("tag", "")
         if tag and not (tag.startswith("__r") and tag[3:].isdigit()):
             continue                                   # other V3 variants (e.g. LoRA placement) are not rank points
@@ -193,9 +208,13 @@ def collect_baseline(cfg) -> dict | None:
     out = {"profile": name, "centralized": [], "federated": []}
     for p in sorted((base / "centralized").glob("*.json")):
         r = load_json(p)
+        if not _in_report(r):
+            continue
         out["centralized"].append({"encoder": r["encoder"], "mode": r["mode"], **pick(r, "test")})
     for p in sorted((base / "federated").glob("*.json")):
         r = load_json(p)
+        if not _in_report(r):
+            continue
         out["federated"].append({"encoder": r["encoder"], "method": r["method"], "tag": r.get("tag", ""),
                                  **pick(r, "final")})
     return out
@@ -260,6 +279,8 @@ def collect_sota(cfg) -> dict | None:
         groups: dict = defaultdict(list)
         for f in sorted((base / "federated").glob("*.json")):
             run = load_json(f)
+            if not _in_report(run):
+                continue
             tag = run.get("tag") or ""
             if not tag or tag in sota_tags:
                 groups[(run["encoder"], run["method"], tag)].append(run)
@@ -286,6 +307,8 @@ def collect_sota(cfg) -> dict | None:
         cgroups: dict = defaultdict(list)
         for f in sorted((base / "centralized").glob("*.json")):
             run = load_json(f)
+            if not _in_report(run):
+                continue
             cgroups[(run["encoder"], run["mode"])].append(run)
         for runs in cgroups.values():
             run = runs[0]
@@ -348,6 +371,8 @@ def collect(cfg) -> dict:
     central_runs = defaultdict(list)
     for p in sorted((base / "centralized").glob("*.json")):
         r = load_json(p)
+        if not _in_report(r):
+            continue
         if int(r.get("seed", 0)) in seeds:
             central_runs[(r["encoder"], r["mode"])].append(r)
     centralized = []
@@ -384,6 +409,8 @@ def collect(cfg) -> dict:
     fed_runs, all_fed_runs = defaultdict(list), defaultdict(list)
     for p in sorted((base / "federated").glob("*.json")):
         r = load_json(p)
+        if not _in_report(r):
+            continue
         all_fed_runs[(r["encoder"], r["method"], r.get("tag", ""))].append(r)
         if int(r.get("seed", 0)) in seeds:
             fed_runs[(r["encoder"], r["method"], r.get("tag", ""))].append(r)

@@ -1,0 +1,33 @@
+# ---------------------------------------------------------------------
+#  UCIHAR_BOUT profile - revision experiment (reviewer point 3): profile 'ucihar'
+#  with a CROSS-SESSION test part for the existing clients. For every activity the
+#  last whole bouts (a bout: consecutive windows of one activity without a gap) are
+#  held out, so no test window shares a bout with a training window
+#  (fedpeft/data/store.py, user_class_bout_split). UCI HAR has a second bout for
+#  almost every activity; HARBox and WISDM record each activity once, so this
+#  protocol cannot be applied to them.
+# ---------------------------------------------------------------------
+data:
+  dataset: ucihar
+split:
+  seeds: [0]
+  mode: per_class_bout             # cross-session test part (see above)
+centralized:
+  epochs: 25
+  patience: 5
+  batch_size: 128
+  max_val_windows: 6000
+fl:
+  rounds: 100
+  clients_per_round_frac: 0.20     # 4 of 21 clients per round
+  local_epochs: 2
+  max_local_steps: 8               # 8 x 64 = 512 windows per update (~2 passes over a client's data)
+  batch_size: 64                   # a client holds ~275 training windows
+  eval_every: 10
+  local_ft_steps: 20
+  final_personalization_steps: 20
+ablation:
+  encoder: limu_bert
+report:
+  compare_profiles: []
+  stage_labels: {}

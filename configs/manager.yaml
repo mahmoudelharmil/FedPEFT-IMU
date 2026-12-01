@@ -127,6 +127,49 @@ trials:
     ssl_wearables: [fedavg_scratch, v0_full_ft, v3_lora_exact, v5_proposed]
   baseline: true
 
+# ---------------------------------------------------------------------
+#  Revision experiments (FedPEAR, Scientific Reports, reviewer report R1).
+#  Stage "revision": new baselines and controls on user split 0; stage "seeds":
+#  more user splits for the main methods and the ablation, so every reported
+#  configuration has five (seeds 0-4).
+# ---------------------------------------------------------------------
+revision:
+  encoder: ssl_wearables               # the paper's main encoder
+  seeds: [0]
+  federated:
+    - v5_full                          # 1 matched personalization: FedPEAR with full fine-tuning
+    - v5_frozen                        #   ... with a frozen encoder (head only + local parts)
+    - fedbn                            #   FedBN
+    - fedrep                           #   FedRep
+    - fedproto                         #   FedProto
+    - ditto_ft                         #   Ditto (pretrained encoder)
+    - flexlora                         # 2 federated LoRA: FlexLoRA (approximate, heterogeneous ranks)
+    - v5_flexlora                      #   FedPEAR with approximate aggregation (no dense correction)
+    - fedsa_lora                       #   FedSA-LoRA
+    - ffa_lora                         #   FFA-LoRA (also point 6)
+    - v0_q8                            # 6 full fine-tuning, 8-bit uplink
+    - v0_topk                          #   full fine-tuning, top-1 % uplink with error feedback
+    - v0_last                          #   last encoder stage + heads
+    - v1_norm                          #   normalisation layers + heads
+  centralized:
+    - lora_ft                          # Q3 centralized LoRA
+    - pretrained_ft_personal           # 1 personalized centralized reference
+  tagged:                              # Q2 participation; new users served by a global head
+    - {method: v5_proposed, tag: q05, overrides: [fl.clients_per_round_frac=0.05]}
+    - {method: v5_proposed, tag: q10, overrides: [fl.clients_per_round_frac=0.10]}
+    - {method: v0_full_ft, tag: q05, overrides: [fl.clients_per_round_frac=0.05]}
+    - {method: v0_full_ft, tag: q10, overrides: [fl.clients_per_round_frac=0.10]}
+    - {method: v5_proposed, tag: globalhead, overrides: [model.global_head=true]}
+  cross_session:                       # 3 cross-session test part (only where activities recur)
+    profiles: {ucihar: ucihar_bout, capture24: enhanced_bout}
+    federated: [fedavg_scratch, v0_full_ft, v1_head_only, v3_lora_exact, v5_proposed, fedbn, v5_full]
+    centralized: [pretrained_ft]
+  more_seeds:                          # 5 five user splits per configuration
+    seeds: [1, 2, 3, 4]
+    federated: [fedavg_scratch, v0_full_ft, v1_head_only, v3_lora_exact, v5_proposed]
+    centralized: [scratch, pretrained_ft]
+    ablation: true                     # the ablation variants of the encoder (not the rank sweep)
+
 # Runner behaviour.
 runner:
   keep_awake: true                   # stop Windows from idle-sleeping while a job runs

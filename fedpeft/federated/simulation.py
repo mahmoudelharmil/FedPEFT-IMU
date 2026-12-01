@@ -65,6 +65,8 @@ class FLClient:
     rounds_participated: int = 0
     logit_adj: torch.Tensor | None = None   # tau * log(own label prior) for the balanced-softmax loss
     global_adj: torch.Tensor | None = None  # the same for the global head of dual-head V5
+    lora_B_local: dict | None = None        # FedSA-LoRA: the device's own B factors (A is shared)
+    error_feedback: dict | None = None      # top-k sparsified uplink: what the last uploads left out (CPU)
 
     @property
     def n_train(self) -> int:
@@ -114,9 +116,28 @@ class FederatedRun:
             self.model.add_global_head()
         self.global_head_weight = float(cfg.model.get("global_head_weight", 1.0)) if self.global_head else 0.0
         self.roles = self.model.roles()
+        extra = self.method.extra
+        if extra.get("last_stage"):
+            # Only the encoder's last stage trains: every other encoder tensor gets a role that no
+            # method trains, uploads or keeps, and its BatchNorms stay in evaluation mode.
+            prefix = self.model.encoder.last_stage_prefix()
+            if prefix is None:
+                raise ValueError(f"{encoder_name} does not define a last stage")
+            for k, r in self.roles.items():
+                if r in ("encoder", "norm", "norm_stats") and not k.startswith(f"encoder.{prefix}"):
+                    self.roles[k] = "frozen"
+            self.model.train_bn_prefix = prefix
+        self.lora_share = extra.get("lora_share")                  # FedSA-LoRA "A", FFA-LoRA "B"
+        self.lora_freeze_A = bool(extra.get("lora_freeze_A"))
+        self.compress = extra.get("compress")                      # "q8" | "topk" (full-model uplink)
         self.initial_state = {k: v.detach().clone() for k, v in self.model.state_dict().items()}
         self.local_keys = [k for k, r in self.roles.items() if r in self.method.local]
-        self.default_local = {k: self.initial_state[k] for k in self.local_keys}
+        # Large local parts (FedProto keeps the whole model on every device) live in CPU memory:
+        # 100 copies of a 42 MB model do not fit on the GPU.
+        local_bytes = sum(self.initial_state[k].numel() * 4 for k in self.local_keys)
+        self.local_on_cpu = local_bytes > 20e6
+        self.default_local = {k: (self.initial_state[k].cpu() if self.local_on_cpu else self.initial_state[k])
+                              for k in self.local_keys}
         # What a client without local parts of its own (a brand-new user) starts from: the
         # initial (pretrained) values, or - fl.new_user_local_init = average - the clients'
         # average, set once at the end of training (see average_local_parts).
@@ -187,19 +208,25 @@ class FederatedRun:
         if self.method.use_lora:
             r = rank or (client.rank if client is not None else self.r_max)
             own = client.personal_lora if client is not None else None
+            own_B = client.lora_B_local if client is not None else None     # FedSA-LoRA
             for name, layer in self.model.lora_layers.items():
                 layer.base.weight.data.copy_(self.server.base[name])
                 if own is not None:
                     layer.set_factors(*own[name])
                 else:
                     A, B = self.server.lora_A[name][:r], self.server.lora_B[name][:, :r]
-                    layer.set_factors(A, B)
+                    layer.set_factors(A, own_B[name] if own_B is not None else B)
 
     def download_bytes(self, rank: int) -> int:
         """Bytes the server sends to a device of LoRA rank `rank` this round."""
         n = payload_bytes(self.server.dense)
         if self.method.use_lora:
-            n += payload_bytes(self.server.lora_for_rank(rank))
+            lora = self.server.lora_for_rank(rank)
+            if self.lora_share == "A":              # FedSA-LoRA: B never leaves the device
+                lora = {k: A for k, (A, _) in lora.items()}
+            elif self.lora_share == "B":            # FFA-LoRA: A is fixed and known from the set-up
+                lora = {k: B for k, (_, B) in lora.items()}
+            n += payload_bytes(lora)
             if self.server.has_residual:
                 n += self.residual_bytes      # exact aggregation must ship the dense residual too
         if self.server.protos is not None:
@@ -214,13 +241,94 @@ class FederatedRun:
             upload["class_counts"] = torch.as_tensor(self.data.store.class_counts(client.train_idx),
                                                      dtype=torch.float32, device=self.device)
         if self.method.use_lora:
-            upload["lora"] = {n: (l.lora_A.detach(), l.lora_B.detach()) for n, l in self.model.lora_layers.items()}
+            upload["lora"] = {n: (None if self.lora_share == "B" else l.lora_A.detach(),
+                                  None if self.lora_share == "A" else l.lora_B.detach())
+                              for n, l in self.model.lora_layers.items()}
+        if self.compress:
+            upload["dense"], upload["_dense_bytes"] = self.compress_dense(client, upload["dense"])
         if self.method.use_prototypes:
             upload["protos"] = embeddings_prototypes(self.model, self.data.store.X, self.data.store.y,
                                                      client.train_idx, self.data.n_classes,
                                                      max_windows=self.cfg.model.get("proto_max_windows", 512), amp=self.amp,
                                                      generator=self.gen)
         return upload
+
+    @torch.no_grad()
+    def compress_dense(self, client: FLClient, dense: dict) -> tuple[dict, int]:
+        """Compressed full-model uplink (revision baselines). The client sends the CHANGE of every
+        weight relative to the global model it received:
+
+            q8    8-bit symmetric quantisation, one fp32 scale per tensor     (1 byte + 4 per tensor)
+            topk  the `density` largest changes of every tensor (fp32 value + int32 index) with error
+                  feedback: what is left out is added to the client's next upload (Stich et al., 2018)
+
+        Only the encoder weights (99 % of the bytes) are compressed; the heads, the normalisation
+        parameters and statistics are small and sent uncompressed, as is usual: sparsifying a
+        freshly initialised classifier to 1 % of its weights per round stops it from learning.
+        Returns the tensors the server reconstructs and the bytes on the wire."""
+        out, nbytes = {}, 0
+        density = float(self.method.extra.get("density", 0.01))
+        if self.compress == "topk" and client.error_feedback is None:
+            client.error_feedback = {}
+        for k, v in dense.items():
+            ref = self.server.dense[k]
+            if not v.dtype.is_floating_point or self.roles.get(k) != "encoder":
+                out[k], nbytes = v, nbytes + tensor_bytes(v)      # sent as is
+                continue
+            delta = v.float() - ref.float()
+            if self.compress == "q8":
+                scale = delta.abs().max().clamp(min=1e-12) / 127.0
+                deq = (delta / scale).round().clamp(-127, 127) * scale
+                nbytes += delta.numel() + 4
+            elif self.compress == "topk":
+                ef = client.error_feedback.get(k)
+                acc = delta + (ef.to(delta.device, torch.float32) if ef is not None else 0.0)
+                flat = acc.flatten()
+                n_keep = max(1, int(round(density * flat.numel())))
+                keep = flat.abs().topk(n_keep).indices
+                sparse = torch.zeros_like(flat)
+                sparse[keep] = flat[keep]
+                client.error_feedback[k] = (flat - sparse).view_as(acc).to("cpu", torch.float16)
+                deq = sparse.view_as(acc)
+                nbytes += n_keep * 8
+            else:
+                raise ValueError(f"unknown compression '{self.compress}'")
+            out[k] = (ref.float() + deq).to(v.dtype)
+        return out, nbytes
+
+    def upload_bytes(self, upload: dict) -> int:
+        """Wire size of an upload (a compressed dense part reports its own size)."""
+        if "_dense_bytes" in upload:
+            rest = {k: v for k, v in upload.items() if k not in ("dense", "_dense_bytes")}
+            return payload_bytes(rest) + upload["_dense_bytes"]
+        return payload_bytes(upload)
+
+    def local_update(self, client: FLClient, lr: float) -> dict:
+        """One client's local training of the round (2-3 of the protocol)."""
+        method, fl = self.method, self.fl
+        X, y = self.data.store.X, self.data.store.y
+        common = dict(weight_decay=fl.weight_decay, epochs=fl.local_epochs, batch_size=fl.batch_size,
+                      max_steps=fl.max_local_steps, amp=self.amp,
+                      protos=self.server.protos if method.use_prototypes else None,
+                      proto_present=self.server.proto_present,
+                      proto_weight=self.cfg.model.proto_weight if method.use_prototypes else 0.0,
+                      generator=self.gen, scaler=self.scaler, logit_adj=client.logit_adj, augment=self.augment,
+                      global_head_weight=self.global_head_weight, global_adj=client.global_adj)
+        if method.extra.get("fedrep"):
+            # FedRep: the personal classifier first (representation frozen), then the representation
+            # (classifier frozen); only the representation is uploaded.
+            head = self.model.set_trainable({"head"}, self.roles)
+            s1 = train_local(self.model, X, y, client.train_idx, head, lr=fl.lr_peft, **common)
+            body = self.param_groups(self.model.set_trainable(set(method.trainable) - {"head"}, self.roles), lr)
+            s2 = train_local(self.model, X, y, client.train_idx, body, lr=lr, **common)
+            return dict(s2, time_s=s1["time_s"] + s2["time_s"], train_mem_mb=max(s1["train_mem_mb"], s2["train_mem_mb"]),
+                        trainable_params=s1["trainable_params"] + s2["trainable_params"])
+        params = self.model.set_trainable(set(method.trainable), self.roles)
+        if self.lora_freeze_A:                     # FFA-LoRA: the random A factors never change
+            for layer in self.model.lora_layers.values():
+                layer.lora_A.requires_grad_(False)
+            params = [p for p in params if p.requires_grad]
+        return train_local(self.model, X, y, client.train_idx, self.param_groups(params, lr), lr=lr, **common)
 
     # ------------------------------------------------------------- evaluate
     @torch.no_grad()
@@ -232,7 +340,7 @@ class FederatedRun:
         """
         groups: OrderedDict[str, list[FLClient]] = OrderedDict()
         for c in self.clients:
-            key = (c.user if (self.method.local or self.ditto)
+            key = (c.user if (self.method.local or self.ditto or self.lora_share == "A")
                    else (f"r{c.rank}" if self.method.hetero_rank else "global"))
             groups.setdefault(key, []).append(c)
         X = self.data.store.X
@@ -318,7 +426,10 @@ class FederatedRun:
             return None
         rule = ("global_head" if self.global_head else
                 "head" if (method.local and self.fl.get("new_user_head", "prototype") == "average") else "default")
-        return evaluate_heldout(self.model, self.data, self.cfg, self.decoder, mode=method.heldout_mode,
+        # An average of personal classifiers trained with plain cross-entropy (FedRep) is decoded
+        # like them, without the prior correction of the shared balanced-softmax classifiers.
+        decoder = self.client_decoder if (self.personal_head and method.heldout_mode == "global") else self.decoder
+        return evaluate_heldout(self.model, self.data, self.cfg, decoder, mode=method.heldout_mode,
                                 protos=self.server.protos, proto_present=self.server.proto_present,
                                 fewshot_trainable_roles={"head", "norm", "adapter"}, amp=self.amp, seed=self.seed,
                                 zero_shot_rule=rule)
@@ -332,7 +443,7 @@ class FederatedRun:
         personal classifier) and the server keeps their n_k-weighted average; a new user starts
         from it instead of the pretrained values.  The one-time upload is counted in bytes."""
         roles = {"norm", "norm_stats", "adapter"}
-        if self.fl.get("new_user_head", "prototype") == "average":
+        if self.fl.get("new_user_head", "prototype") == "average" or self.method.extra.get("new_user_average"):
             roles.add("head")          # also the clients' average classifier, used as the zero-shot rule
         keys = [k for k in self.local_keys if self.roles[k] in roles]
         owners = [c for c in self.clients if c.local_state is not None]
@@ -356,8 +467,9 @@ class FederatedRun:
         lr_head = self.fl.get("lr_head")
         if not lr_head or lr_head == lr or "encoder" not in self.method.trainable:
             return params
-        head_ids = {id(p) for n, p in self.model.named_parameters()
-                    if self.roles.get(n) in ("head", "shared_head")}
+        # Device-local norm / input adapter (V5's local parts, FedBN) train at the head rate, as in V5.
+        fast = {"head", "shared_head", "global_head"} | ({"norm", "adapter"} & set(self.method.local))
+        head_ids = {id(p) for n, p in self.model.named_parameters() if self.roles.get(n) in fast}
         head = [p for p in params if id(p) in head_ids]
         body = [p for p in params if id(p) not in head_ids]
         return [{"params": body, "lr": lr}, {"params": head, "lr": lr_head}]
@@ -394,7 +506,9 @@ class FederatedRun:
         model, so no personal head is stale when the client is evaluated.  Nothing is sent.
         Returns the wall-clock seconds spent."""
         steps = int(self.fl.get("final_personalization_steps") or 0)
-        roles = set(self.method.local) & set(self.method.trainable)
+        # Only the small local parts (a method that keeps the whole model local, FedProto, does not
+        # fine-tune its encoder again here).
+        roles = set(self.method.local) & set(self.method.trainable) & {"norm", "adapter", "head", "global_head"}
         if not self.method.local or steps <= 0 or not roles:
             return 0.0
         # fl.personalize_lora: the client also fine-tunes a PRIVATE copy of the LoRA adapters (never
@@ -410,7 +524,7 @@ class FederatedRun:
             params = self.model.set_trainable(roles, self.roles)
             prox_ref = ({n: p.detach().clone() for n, p in self.model.named_parameters() if self.roles.get(n) == "lora"}
                         if prox_mu > 0 else None)
-            train_local(self.model, X, y, client.train_idx, params, lr=self.fl[self.method.lr_key],
+            train_local(self.model, X, y, client.train_idx, params, lr=self.fl.lr_peft,
                         weight_decay=self.fl.weight_decay, epochs=self.fl.local_epochs, batch_size=self.fl.batch_size,
                         max_steps=steps, amp=self.amp, generator=self.gen, scaler=self.scaler,
                         protos=self.server.protos if self.method.use_prototypes else None,
@@ -423,7 +537,8 @@ class FederatedRun:
                         global_head_weight=self.global_head_weight, global_adj=client.global_adj,
                         prox_mu=prox_mu, prox_ref=prox_ref)
             state = self.model.state_dict()
-            client.local_state = {k: state[k].detach().clone() for k in self.local_keys}
+            client.local_state = {k: (state[k].detach().to("cpu", copy=True) if self.local_on_cpu
+                                      else state[k].detach().clone()) for k in self.local_keys}
             if personal_lora:
                 client.personal_lora = {n: (l.lora_A.detach().clone(), l.lora_B.detach().clone())
                                         for n, l in self.model.lora_layers.items()}
@@ -441,6 +556,7 @@ class FederatedRun:
         history, evals = [], []
         cum_up = cum_down = 0.0
         mem_by_rank, time_by_rank, trainable_by_rank, up_by_rank = (defaultdict(list) for _ in range(4))
+        server_times = []
         t_run = time.perf_counter()
 
         for rnd in range(1, fl.rounds + 1):
@@ -449,28 +565,26 @@ class FederatedRun:
             self.server.begin_round()
             up_bytes = down_bytes = 0
             losses, times = [], []
+            t_server = 0.0
             for ci in selected:
                 client = self.clients[ci]
                 down_bytes += self.download_bytes(client.rank)                  # 1 download
                 self.load_client(client)
                 received = ({k: v.detach().clone() for k, v in self.model.state_dict().items()}
                             if self.ditto else None)
-                params = self.param_groups(self.model.set_trainable(set(method.trainable), self.roles), lr)
-                stats = train_local(                                            # 2-3 local training
-                    self.model, X, y, client.train_idx, params, lr=lr, weight_decay=fl.weight_decay,
-                    epochs=fl.local_epochs, batch_size=fl.batch_size, max_steps=fl.max_local_steps, amp=self.amp,
-                    protos=self.server.protos if method.use_prototypes else None,
-                    proto_present=self.server.proto_present,
-                    proto_weight=self.cfg.model.proto_weight if method.use_prototypes else 0.0,
-                    generator=self.gen, scaler=self.scaler, logit_adj=client.logit_adj, augment=self.augment,
-                    global_head_weight=self.global_head_weight, global_adj=client.global_adj)
+                stats = self.local_update(client, lr)                           # 2-3 local training
                 upload = self.make_upload(client)                               # 4 prototypes, 5 upload
-                nbytes = payload_bytes(upload)
+                nbytes = self.upload_bytes(upload)
                 up_bytes += nbytes
+                t0 = time.perf_counter()
                 self.server.add_upload(upload, weight=client.n_train)
+                t_server += time.perf_counter() - t0
                 if method.local:                                                # local parts stay on the device
                     state = self.model.state_dict()
-                    client.local_state = {k: state[k].detach().clone() for k in self.local_keys}
+                    client.local_state = {k: (state[k].detach().to("cpu", copy=True) if self.local_on_cpu
+                                              else state[k].detach().clone()) for k in self.local_keys}
+                if self.lora_share == "A":                                      # FedSA-LoRA: B stays on the device
+                    client.lora_B_local = {n: l.lora_B.detach().clone() for n, l in self.model.lora_layers.items()}
                 if self.ditto:                                                  # Ditto: personal model update
                     self.ditto_personal_step(client, received, lr)
                 client.rounds_participated += 1
@@ -481,7 +595,12 @@ class FederatedRun:
                 trainable_by_rank[client.rank].append(stats["trainable_params"])
                 up_by_rank[client.rank].append(nbytes)
                 del upload
+            t0 = time.perf_counter()
             self.server.end_round()                                             # 6 aggregation
+            if self.device.type == "cuda":
+                torch.cuda.synchronize()
+            t_server += time.perf_counter() - t0
+            server_times.append(t_server)
             if rnd == 1:
                 up_bytes += self.stats_bytes     # class + transition counts, sent once by every client
 
@@ -497,6 +616,7 @@ class FederatedRun:
                 "train_loss": float(np.mean(losses)),
                 "client_time_s": float(np.mean(times)),
                 "round_time_s": time.perf_counter() - t_round,
+                "server_time_s": t_server,          # aggregation of the uploads (accumulation + end of round)
                 "agg_error": self.server.last_agg_error,
             }
             if rnd % fl.eval_every == 0 or rnd == fl.rounds:
@@ -531,7 +651,8 @@ class FederatedRun:
                           f"{before_personalization['macro_f1']:.4f}), {personalization_s:.0f}s")
         final = metrics
         final_hmm, conf_hmm = res["hmm"] if "hmm" in res else (None, None)
-        if self.method.local and self.fl.get("new_user_local_init", "pretrained") == "average":
+        if self.method.local and (self.fl.get("new_user_local_init", "pretrained") == "average"
+                                  or self.method.extra.get("new_user_average")):
             self.average_local_parts()
         self.save_logits()
         t_ft = time.perf_counter()
@@ -608,7 +729,11 @@ class FederatedRun:
                        "global_head_weight": self.global_head_weight,
                        "personalize_lora": bool(self.fl.get("personalize_lora", False)) if method.local else None,
                        "new_user_init_upload_mb": human_mb(self.new_user_bytes),
-                       "augment": self.augment is not None},
+                       "augment": self.augment is not None,
+                       "clients_per_round_frac": float(fl.clients_per_round_frac),
+                       "compress": self.compress, "density": method.extra.get("density") if self.compress else None,
+                       "lora_share": self.lora_share, "last_stage": bool(method.extra.get("last_stage")),
+                       "split_mode": self.cfg.split.get("mode", "chronological")},
             "param_counts": self.model.count_by_role(),
             "history": history,
             "evals": evals,
@@ -635,6 +760,7 @@ class FederatedRun:
             "resources": {"client_train_mem_mb_mean": float(np.mean(all_mem)),
                           "client_train_mem_mb_max": float(np.max(all_mem)),
                           "client_time_s_mean": float(np.mean(all_time)),
+                          "server_time_s_mean": float(np.mean(server_times)),
                           "total_time_s": total_time},
             "participation": {c.user: c.rounds_participated for c in self.clients},
             "heldout": heldout,

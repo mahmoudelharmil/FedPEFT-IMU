@@ -164,6 +164,46 @@ class WindowStore:
             last.append(rc[cut + gap:])
         return self._index(np.concatenate(first)), self._index(np.concatenate(last))
 
+    def bouts(self, user: str) -> np.ndarray:
+        """Bout id of every row of one user: a bout is a maximal run of consecutive windows with the
+        same label, in the same recording session and without a time gap."""
+        start, end = self.slices[user]
+        y = self.y[start:end].cpu().numpy()
+        t, seg = self.t_ms[start:end], self.seg[start:end]
+        new = np.ones(len(y), dtype=bool)
+        if len(y) > 1:
+            new[1:] = (y[1:] != y[:-1]) | (seg[1:] != seg[:-1]) | (np.diff(t) > 3.0 * self.spacing_ms)
+        return np.cumsum(new) - 1
+
+    def user_class_bout_split(self, user: str, test_frac: float) -> tuple[torch.Tensor, torch.Tensor]:
+        """Cross-session split: for every activity, its LAST whole bouts (covering at least
+        `test_frac` of the activity's windows, never all of them) are the test part, so no test
+        window comes from a bout that was seen in training. An activity performed in a single
+        bout stays in training only."""
+        start, end = self.slices[user]
+        rows = np.arange(start, end)
+        y = self.y[start:end].cpu().numpy()
+        bout = self.bouts(user)
+        first, last = [], []
+        for c in np.unique(y):
+            rc, bc = rows[y == c], bout[y == c]
+            order = list(dict.fromkeys(bc.tolist()))          # bouts in time order
+            if len(order) < 2:
+                first.append(rc)
+                continue
+            chosen, n_test = [], 0
+            for b in reversed(order[1:]):                     # the first bout always trains
+                chosen.append(b)
+                n_test += int(np.sum(bc == b))
+                if n_test >= test_frac * len(rc):
+                    break
+            mask = np.isin(bc, chosen)
+            first.append(rc[~mask])
+            last.append(rc[mask])
+        empty = np.zeros(0, dtype=np.int64)
+        return (self._index(np.concatenate(first)),
+                self._index(np.concatenate(last) if last else empty))
+
     def user_random_split(self, user: str, rng: np.random.Generator, n_range: list[int] | None,
                           fracs: list[float]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Random (train, validation, test) windows of one user - the published HARBox protocol.
@@ -304,6 +344,8 @@ def load_experiment_data(cfg, seed: int, device: torch.device) -> ExperimentData
             data.client_train[user], data.client_test[user] = store.user_time_split(user, s.train_time_frac)
         elif mode == "per_class_chronological":
             data.client_train[user], data.client_test[user] = store.user_class_time_split(user, s.train_time_frac, gap)
+        elif mode == "per_class_bout":
+            data.client_train[user], data.client_test[user] = store.user_class_bout_split(user, 1.0 - s.train_time_frac)
         elif mode == "random":
             (data.client_train[user], data.client_val[user],
              data.client_test[user]) = store.user_random_split(user, _user_rng(seed, user),

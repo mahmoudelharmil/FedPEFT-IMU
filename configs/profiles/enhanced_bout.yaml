@@ -1,0 +1,36 @@
+# ---------------------------------------------------------------------
+#  ENHANCED_BOUT profile - revision experiment (reviewer point 3): profile 'enhanced'
+#  with a CROSS-SESSION test part for the existing clients. For every activity the
+#  last whole bouts (a bout: consecutive windows of one activity without a gap) are
+#  held out, so no test window shares a bout with a training window
+#  (fedpeft/data/store.py, user_class_bout_split). CAPTURE-24 has a second bout for
+#  almost every activity; HARBox and WISDM record each activity once, so this
+#  protocol cannot be applied to them.
+# ---------------------------------------------------------------------
+data:
+  subsample_every: 6
+split:
+  seeds: [0]
+  mode: per_class_bout             # cross-session test part (see above)
+centralized:
+  epochs: 10
+  patience: 3
+fl:
+  rounds: 80
+  clients_per_round_frac: 0.20
+  local_epochs: 1
+  max_local_steps: 8
+  batch_size: 64
+  eval_every: 8
+  local_ft_steps: 8
+report:
+  compare_profiles: []
+halo_ssl:
+  epochs: 8
+  subsample_every: 1
+encoders:
+  halo:
+    checkpoint: halo/halo_ssl_pool_seed{seed}_e8full.pt
+  unimts:
+    budget:
+      fl: {rounds: 40, eval_every: 8}

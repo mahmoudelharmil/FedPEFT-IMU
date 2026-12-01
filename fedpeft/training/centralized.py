@@ -8,6 +8,12 @@ This gives the reference numbers the federated methods are compared with.
 Modes
     scratch        random initialisation, every weight trained  ("learning from scratch")
     pretrained_ft  official pretrained weights, every weight fine-tuned (upper reference)
+    lora_ft        pretrained encoder frozen, LoRA (rank model.lora.rank) + heads trained: the
+                   centralized counterpart of federated LoRA (V3)
+    pretrained_ft_personal
+                   pretrained_ft, then every user fine-tunes its own normalisation, input adapter
+                   and classifier on its training part (FedPEAR's local parts, plain cross-entropy):
+                   a personalized centralized reference
 
 Class imbalance: the loss uses logit adjustment with the global class prior and
 predictions are prior-calibrated (see imbalance.py); results are reported per
@@ -20,6 +26,7 @@ Test: each client's own last-20 % (per-client F1, fairness) + held-out users (ze
 from __future__ import annotations
 
 import copy
+import dataclasses
 import math
 import time
 from pathlib import Path
@@ -36,7 +43,7 @@ from .decoding import Decoder, make_decoder
 from .augment import make_augmenter
 from .engine import make_scaler, predict, train_local
 from .heldout import evaluate_heldout
-from .imbalance import logit_adjustment
+from .imbalance import class_prior, logit_adjustment
 from .metrics import macro_f1
 
 TAU_GRID = (0.0, 0.25, 0.5, 0.75, 1.0)   # prior strengths checked on the validation users
@@ -71,6 +78,30 @@ def evaluate_clients(model, data: ExperimentData, decoder: Decoder, amp: bool = 
     return decoder.evaluate(data.store, by_user, data.client_test, data.n_classes)
 
 
+def personalize_clients(cfg, model, data: ExperimentData, decoder: Decoder, prior: torch.Tensor, amp: bool,
+                        gen: torch.Generator, augment, steps: int) -> dict:
+    """Personalized centralized reference: every client fine-tunes its own normalisation, input
+    adapter and classifier (FedPEAR's local parts) on its training part, from the centralized
+    model, with plain cross-entropy; it is scored like FedPEAR's personal classifiers (arg-max,
+    HMM with the client's own prior)."""
+    base = {k: v.detach().clone() for k, v in model.state_dict().items()}
+    roles = model.roles()
+    X, y = data.store.X, data.store.y
+    logits_by, own = {}, {}
+    for user in sorted(data.client_train):
+        model.load_state_dict(base)
+        params = model.set_trainable({"norm", "adapter", "head"}, roles)
+        train_local(model, X, y, data.client_train[user], params, lr=cfg.fl.lr_peft, weight_decay=cfg.fl.weight_decay,
+                    epochs=10_000, max_steps=steps, batch_size=cfg.fl.batch_size, amp=amp, generator=gen,
+                    augment=augment)
+        logits_by[user], _ = predict(model, X, data.client_test[user], amp=amp)
+        own_prior = class_prior(data.store.class_counts(data.client_train[user]))
+        own[user] = torch.log(0.5 * own_prior + 0.5 * prior)
+    model.load_state_dict(base)
+    plain = dataclasses.replace(decoder, tau_train=0.0, tau_inf=0.0)
+    return plain.evaluate(data.store, logits_by, data.client_test, data.n_classes, own)
+
+
 def run_centralized(cfg, data: ExperimentData, encoder_name: str, mode: str, seed: int,
                     device: torch.device) -> dict:
     """Train + evaluate one (encoder, mode) combination and save its JSON result."""
@@ -79,10 +110,16 @@ def run_centralized(cfg, data: ExperimentData, encoder_name: str, mode: str, see
     seed_everything(seed)
     c = cfg.centralized
     amp = cfg.runtime.amp
-    pretrained = mode == "pretrained_ft"
+    pretrained = mode in ("pretrained_ft", "lora_ft", "pretrained_ft_personal")
     model = build_model(cfg, encoder_name, pretrained, data.n_classes, seed, device)
-    params = model.set_trainable(ALL_ROLES)
-    lr = c.lr_finetune if pretrained else c.lr_scratch
+    if mode == "lora_ft":
+        lcfg = cfg.model.lora
+        model.add_lora(int(lcfg.rank), float(lcfg.alpha_over_r), lcfg.dropout)
+        params = model.set_trainable({"lora", "shared_head", "head"})
+        lr = float(c.get("lr_lora") or cfg.fl.lr_peft)
+    else:
+        params = model.set_trainable(ALL_ROLES)
+        lr = c.lr_finetune if pretrained else c.lr_scratch
     optimizer = torch.optim.AdamW(params, lr=lr, weight_decay=c.weight_decay)
     scaler = make_scaler(device, amp)
 
@@ -143,6 +180,14 @@ def run_centralized(cfg, data: ExperimentData, encoder_name: str, mode: str, see
 
     # ---------------- test ----------------
     test = evaluate_clients(model, data, decoder, amp)
+    shared_test = None
+    if mode == "pretrained_ft_personal":
+        shared_test = test["window"][0]
+        steps = int(c.get("personal_steps") or 100)
+        test = personalize_clients(cfg, model, data, decoder, prior, amp, gen, augment, steps)
+        log.info(f"per-user normalisation, adapter and classifier ({steps} steps): F1 "
+                 f"{test['window'][0]['macro_f1']:.4f} (shared model {shared_test['macro_f1']:.4f})")
+        model.set_trainable(ALL_ROLES)
     # Raw network outputs, so decoding rules can be studied later without retraining
     # (choose them on the pool/validation logits, never on the test logits).
     test_idx_all = data.cat(data.client_test)
@@ -177,12 +222,15 @@ def run_centralized(cfg, data: ExperimentData, encoder_name: str, mode: str, see
         "train_mem_mb": peak_mem,
         "n_train_windows": int(len(train_idx)),
         "test": client_metrics,
+        "test_shared": shared_test,              # pretrained_ft_personal: the model before personalization
         "confusion": conf,
         "test_hmm": test["hmm"][0] if "hmm" in test else None,
         "confusion_hmm": test["hmm"][1] if "hmm" in test else None,
         "val_tau_sweep": tau_sweep,
         "heldout": heldout,
         "config": {"epochs": c.epochs, "lr": lr, "batch_size": c.batch_size,
+                   "lora_rank": int(cfg.model.lora.rank) if mode == "lora_ft" else None,
+                   "personal_steps": int(c.get("personal_steps") or 100) if mode == "pretrained_ft_personal" else None,
                    "tau_train": cfg.imbalance.tau_train, "tau_inf": cfg.imbalance.tau_inf,
                    "hmm": bool(cfg.decoding.hmm),
                    "subsample_every": cfg.data.subsample_every,

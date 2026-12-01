@@ -148,6 +148,12 @@ class ClientModel(nn.Module):
             for m in self.encoder.modules():
                 if isinstance(m, (nn.BatchNorm1d, nn.BatchNorm2d)):
                     m.eval()
+        # train_bn_prefix (only the last encoder stage trains): BatchNorms outside it stay frozen.
+        prefix = getattr(self, "train_bn_prefix", None)
+        if mode and prefix:
+            for name, m in self.encoder.named_modules():
+                if isinstance(m, (nn.BatchNorm1d, nn.BatchNorm2d)) and not name.startswith(prefix):
+                    m.eval()
         return self
 
     # -------------------------------------------------------------- counts

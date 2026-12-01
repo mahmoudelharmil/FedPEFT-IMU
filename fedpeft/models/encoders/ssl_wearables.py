@@ -115,6 +115,9 @@ class SslWearablesEncoder(BaseEncoder):
     def lora_targets(self) -> list[str]:
         return [name for name, m in self.named_modules() if isinstance(m, nn.Conv1d)]
 
+    def last_stage_prefix(self) -> str:
+        return "feature_extractor.layer5."               # the 5th (last) ResNet stage, 512 -> 1024 channels
+
     def load_pretrained(self, path: str) -> int:
         # Saved from nn.DataParallel -> keys start with "module."; the MTL heads are ignored.
         state = torch.load(path, map_location="cpu", weights_only=True)
