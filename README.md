@@ -55,6 +55,26 @@ Nothing is queued; the results of each dataset are in its section below.
 
 The earlier `.cmd` queues in `scripts/tools/queues/` are kept for reference; they are finished.
 
+**Revision experiments** (FedPEAR reviewer report, finished 3 December 2026; stages `revision` and
+`seeds` of the pipeline manager, `configs/manager.yaml`): every experiment the response letter marks
+[new experiments], with ssl-wearables on all four datasets. That is 244 jobs, none failed, about
+36 GPU-hours.
+
+- Split 0: matched personalization (`v5_full`, `v5_frozen`, `fedbn`, `fedrep`, `fedproto`,
+  `ditto_ft`, centralized `pretrained_ft_personal`).
+- Split 0: federated LoRA (`flexlora`, `v5_flexlora`, `fedsa_lora`, `ffa_lora`).
+- Split 0: communication baselines (`v0_q8`, `v0_topk`, `v0_last`, `v1_norm`).
+- Participation q ∈ {0.05, 0.1}, centralized `lora_ft`, and a global head for new users
+  (tag `globalhead`).
+- A cross-session split on UCI HAR and Capture-24 (profiles `ucihar_bout`, `enhanced_bout`).
+- Seeds 3 and 4 for the main methods and the ablation, so they have five user splits.
+
+`python scripts/tools/revision_results.py` builds the tables and paired client-level tests into
+`reports/revision/` (`revision_results.md`, `revision_tables.json`). The dataset reports leave the
+revision runs out. The written-up results, with a list of the response-letter statements they
+change, are in a Claude Doc
+([online](https://claude.ai/artifact/1DYeJZnBRGqe5DNWdpMfRF)).
+
 **Paper** (`paper/`, IEEE format, HARBox only): methodology, dataset and results sections are
 written; the abstract, introduction, related work and conclusion are still placeholders.
 

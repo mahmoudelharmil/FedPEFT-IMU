@@ -1,6 +1,6 @@
 {
   "title": "FedPEFT-IMU \u2014 Experimental Results",
-  "generated": "08 November 2026, 01:27",
+  "generated": "02 December 2026, 08:46",
   "profile": "ucihar",
   "host": {
     "python": "3.13.7",
@@ -502,6 +502,293 @@
       "federated": [
         "adapter",
         "encoder",
+        "head",
+        "norm",
+        "norm_stats",
+        "shared_head"
+      ],
+      "local": []
+    },
+    {
+      "name": "v5_full",
+      "short": "V5 full FT",
+      "label": "FedPEAR with full fine-tuning instead of LoRA",
+      "slot": 1,
+      "description": "V5's local norm, input adapter, personal head, prototypes and final fine-tuning, but every encoder weight is fine-tuned and averaged (FedAvg) instead of LoRA adapters.",
+      "trained": [
+        "adapter",
+        "encoder",
+        "global_head",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "encoder",
+        "global_head",
+        "shared_head"
+      ],
+      "local": [
+        "adapter",
+        "head",
+        "norm",
+        "norm_stats"
+      ]
+    },
+    {
+      "name": "v5_frozen",
+      "short": "V5 frozen enc.",
+      "label": "FedPEAR with a frozen encoder (head only + local parts)",
+      "slot": 4,
+      "description": "V5's local norm, input adapter, personal head, prototypes and final fine-tuning; the encoder is frozen (no LoRA): only the shared head g is federated.",
+      "trained": [
+        "adapter",
+        "global_head",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "global_head",
+        "shared_head"
+      ],
+      "local": [
+        "adapter",
+        "head",
+        "norm",
+        "norm_stats"
+      ]
+    },
+    {
+      "name": "fedbn",
+      "short": "FedBN",
+      "label": "FedBN (local normalisation, Li et al., ICLR 2021)",
+      "slot": 1,
+      "description": "V0 with the normalisation layers (weights and statistics) kept on every device; everything else, including the classifier, is averaged.",
+      "trained": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "adapter",
+        "encoder",
+        "head",
+        "shared_head"
+      ],
+      "local": [
+        "norm",
+        "norm_stats"
+      ]
+    },
+    {
+      "name": "fedrep",
+      "short": "FedRep",
+      "label": "FedRep (shared representation, personal head; Collins et al., ICML 2021)",
+      "slot": 8,
+      "description": "Every round a client first trains its personal classifier with the representation frozen, then the representation (encoder, norm, adapter, g) with the classifier frozen; only the representation is averaged.",
+      "trained": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "adapter",
+        "encoder",
+        "norm",
+        "norm_stats",
+        "shared_head"
+      ],
+      "local": [
+        "head"
+      ]
+    },
+    {
+      "name": "fedproto",
+      "short": "FedProto",
+      "label": "FedProto (only class prototypes shared; Tan et al., AAAI 2022)",
+      "slot": 7,
+      "description": "Every device keeps its whole model (initialised from the pretrained encoder); only class prototypes are exchanged and pull the local embeddings together.",
+      "trained": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [],
+      "local": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "norm_stats",
+        "shared_head"
+      ]
+    },
+    {
+      "name": "flexlora",
+      "short": "FlexLoRA",
+      "label": "FlexLoRA (heterogeneous ranks, SVD redistribution; Bai et al., 2024)",
+      "slot": 6,
+      "description": "Rank tiers 2/4/8; the server averages the clients' adapter products and re-factors the mean with a truncated SVD. Nothing is folded into W0, so no dense correction is sent.",
+      "trained": [
+        "head",
+        "lora",
+        "shared_head"
+      ],
+      "federated": [
+        "head",
+        "lora",
+        "shared_head"
+      ],
+      "local": []
+    },
+    {
+      "name": "v5_flexlora",
+      "short": "V5 approx. agg.",
+      "label": "FedPEAR with approximate (FlexLoRA) aggregation",
+      "slot": 2,
+      "description": "V5 with the FlexLoRA rule instead of exact aggregation: no residual is folded into W0, so clients download only the truncated adapters (no dense correction).",
+      "trained": [
+        "adapter",
+        "global_head",
+        "head",
+        "lora",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "global_head",
+        "lora",
+        "shared_head"
+      ],
+      "local": [
+        "adapter",
+        "head",
+        "norm",
+        "norm_stats"
+      ]
+    },
+    {
+      "name": "fedsa_lora",
+      "short": "FedSA-LoRA",
+      "label": "FedSA-LoRA (A shared, B local; Guo et al., 2025)",
+      "slot": 5,
+      "description": "LoRA r=8: only the A factors (and the heads) are averaged; every device keeps its own B.",
+      "trained": [
+        "head",
+        "lora",
+        "shared_head"
+      ],
+      "federated": [
+        "head",
+        "lora",
+        "shared_head"
+      ],
+      "local": []
+    },
+    {
+      "name": "ffa_lora",
+      "short": "FFA-LoRA",
+      "label": "FFA-LoRA (A frozen, only B trained; Sun et al., ICLR 2024)",
+      "slot": 3,
+      "description": "LoRA r=8 with the random A factors frozen and shared: only B (and the heads) is trained and averaged, which makes plain averaging exact.",
+      "trained": [
+        "head",
+        "lora",
+        "shared_head"
+      ],
+      "federated": [
+        "head",
+        "lora",
+        "shared_head"
+      ],
+      "local": []
+    },
+    {
+      "name": "v0_q8",
+      "short": "V0 8-bit",
+      "label": "Full fine-tuning, 8-bit quantised uplink",
+      "slot": 1,
+      "description": "V0 whose upload (the change of every weight) is quantised to 8 bits per value with one fp32 scale per tensor.",
+      "trained": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "norm_stats",
+        "shared_head"
+      ],
+      "local": []
+    },
+    {
+      "name": "v0_topk",
+      "short": "V0 top-1 %",
+      "label": "Full fine-tuning, top-1 % sparsified uplink with error feedback",
+      "slot": 1,
+      "description": "V0 whose upload keeps the 1 % largest changes of every tensor (value + index); the rest is carried to the client's next upload (error feedback).",
+      "trained": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "norm_stats",
+        "shared_head"
+      ],
+      "local": []
+    },
+    {
+      "name": "v0_last",
+      "short": "Last stage",
+      "label": "Fine-tuning of the last encoder stage + heads",
+      "slot": 4,
+      "description": "Only the last stage of the encoder (with its normalisation) and the heads are trained and averaged; the earlier stages stay frozen.",
+      "trained": [
+        "encoder",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "encoder",
+        "head",
+        "norm",
+        "norm_stats",
+        "shared_head"
+      ],
+      "local": []
+    },
+    {
+      "name": "v1_norm",
+      "short": "Norm + heads",
+      "label": "Normalisation layers + heads (federated, BitFit-style)",
+      "slot": 4,
+      "description": "The encoder is frozen except its normalisation layers; these and the heads are trained and averaged (shared, not local as in V5).",
+      "trained": [
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
         "head",
         "norm",
         "norm_stats",
@@ -19818,6 +20105,730 @@
         1.0,
         0.8082191780821918,
         0.9722222222222222
+      ]
+    },
+    {
+      "encoder": "ssl_wearables",
+      "encoder_display": "ssl-wearables",
+      "method": "ditto_ft",
+      "tag": "",
+      "short": "Ditto-FT",
+      "label": "Ditto on the pretrained encoder",
+      "slot": 6,
+      "seeds": [
+        0
+      ],
+      "config": {
+        "rounds": 60,
+        "clients": 21,
+        "clients_per_round": 4,
+        "local_epochs": 2,
+        "max_local_steps": 6,
+        "batch_size": 64,
+        "lr": 0.0003,
+        "lr_head": 0.002,
+        "r_max": null,
+        "tiers": null,
+        "aggregation": "fedavg",
+        "proto_weight": 0.0,
+        "tau_train": 0.0,
+        "tau_inf": 0.0,
+        "personal_head_plain_ce": true,
+        "ditto_lambda": 0.1,
+        "hmm": false,
+        "final_personalization_steps": 0,
+        "classwise_head": true,
+        "new_user_local_init": null,
+        "new_user_head": null,
+        "global_head_weight": 0.0,
+        "personalize_lora": null,
+        "new_user_init_upload_mb": 0.0,
+        "augment": true,
+        "clients_per_round_frac": 0.2,
+        "compress": null,
+        "density": null,
+        "lora_share": null,
+        "last_stage": false,
+        "split_mode": "per_class_chronological"
+      },
+      "macro_f1": 0.932292714887821,
+      "macro_f1_std": 0.0,
+      "accuracy": 0.9282576866764275,
+      "worst10_f1": 0.8152804363234597,
+      "client_f1_std": 0.06466518287355254,
+      "client_f1_mean": 0.9228752703831372,
+      "per_class_f1": [
+        0.9891067538126361,
+        0.9902912621359223,
+        0.9945945945945946,
+        0.8,
+        0.8217054263565892,
+        0.9980582524271845
+      ],
+      "client_f1": [
+        1.0,
+        0.9025641025641026,
+        0.9,
+        0.9363636363636364,
+        0.8376068376068376,
+        0.9822595704948647,
+        0.9606481481481483,
+        0.7956656346749226,
+        0.8216042457240279,
+        0.8285714285714286,
+        1.0,
+        0.9397849462365592,
+        0.8888888888888888,
+        0.9145839667578798,
+        0.9621318373071528,
+        0.98989898989899,
+        0.9423881673881674,
+        1.0,
+        1.0,
+        0.8382668382668382,
+        0.9391534391534392
+      ],
+      "confusion": [
+        [
+          227,
+          3,
+          1,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          204,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          184,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          184,
+          53,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          39,
+          212,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          257
+        ]
+      ],
+      "uplink_mb_client_round": 42.148664199999985,
+      "uplink_mb_round": 168.59465679999994,
+      "downlink_mb_round": 168.59451199999998,
+      "total_uplink_mb": 10115.679408,
+      "uplink_params_client_round": 10537166.049999997,
+      "uplink_reduction_vs_v0": 1.0,
+      "per_rank": {
+        "r8": {
+          "train_mem_mb": 685.9437490666666,
+          "client_time_s": 0.4475827533327295,
+          "trainable_params": 10525467,
+          "uplink_mb_per_update": 42.14866
+        }
+      },
+      "target_f1": 0.7888367312448048,
+      "rounds_to_target": 10.0,
+      "mb_to_target": 1685.947408,
+      "time_to_target_s": 66.89978609996615,
+      "reached_target": true,
+      "trainable_params": 10525467.0,
+      "train_state_mb": 126.305604,
+      "client_mem_mb": 685.9437490666666,
+      "client_mem_mb_max": 4959.467796,
+      "client_time_s": 0.4475827533327295,
+      "total_time_s": 257.8346696999506,
+      "tier_f1": {},
+      "participation": {
+        "min": 8,
+        "median": 11.0,
+        "max": 15,
+        "never": 0
+      },
+      "param_counts": {
+        "encoder": 10445760,
+        "lora": 0,
+        "norm": 11648,
+        "norm_stats": 11648,
+        "adapter": 21,
+        "shared_head": 67648,
+        "head": 390,
+        "global_head": 0,
+        "const": 12800
+      },
+      "evals": [
+        {
+          "round": 10,
+          "cum_uplink_mb": 1685.947408,
+          "elapsed_s": 66.89978609996615,
+          "macro_f1": 0.8838086265068688,
+          "accuracy": 0.8814055636896047,
+          "worst10_f1": 0.737146489835277,
+          "client_f1_std": 0.10590905353263572,
+          "client_f1_mean": 0.8508937364836991,
+          "client_acc_mean": 0.8803043831869226
+        },
+        {
+          "round": 20,
+          "cum_uplink_mb": 3371.893808,
+          "elapsed_s": 108.32813439995516,
+          "macro_f1": 0.9196482437666731,
+          "accuracy": 0.9165446559297218,
+          "worst10_f1": 0.7334889278729859,
+          "client_f1_std": 0.10671920998667446,
+          "client_f1_mean": 0.9005210553810242,
+          "client_acc_mean": 0.9133164811120127
+        },
+        {
+          "round": 30,
+          "cum_uplink_mb": 5057.840208,
+          "elapsed_s": 145.5998271999997,
+          "macro_f1": 0.9392961706461517,
+          "accuracy": 0.9363103953147877,
+          "worst10_f1": 0.7488785094048253,
+          "client_f1_std": 0.09363559936431642,
+          "client_f1_mean": 0.9286054111146143,
+          "client_acc_mean": 0.9351959310065948
+        },
+        {
+          "round": 40,
+          "cum_uplink_mb": 6743.786608,
+          "elapsed_s": 182.8551791999489,
+          "macro_f1": 0.922067108780798,
+          "accuracy": 0.9187408491947291,
+          "worst10_f1": 0.6389321499571924,
+          "client_f1_std": 0.14391601654889635,
+          "client_f1_mean": 0.9041022489124936,
+          "client_acc_mean": 0.9148235685791887
+        },
+        {
+          "round": 50,
+          "cum_uplink_mb": 8429.733008,
+          "elapsed_s": 220.4507454999839,
+          "macro_f1": 0.9349633643880262,
+          "accuracy": 0.931185944363104,
+          "worst10_f1": 0.7983513181453685,
+          "client_f1_std": 0.07196879998325435,
+          "client_f1_mean": 0.9230780206181757,
+          "client_acc_mean": 0.9302722104197019
+        },
+        {
+          "round": 60,
+          "cum_uplink_mb": 10115.679408,
+          "elapsed_s": 257.8345074999961,
+          "macro_f1": 0.932292714887821,
+          "accuracy": 0.9282576866764275,
+          "worst10_f1": 0.8152804363234597,
+          "client_f1_std": 0.06466518287355254,
+          "client_f1_mean": 0.9228752703831372,
+          "client_acc_mean": 0.9262151331791266
+        }
+      ],
+      "rounds": [
+        {
+          "round": 1,
+          "uplink_mb": 168.595648,
+          "cum_uplink_mb": 168.595648,
+          "train_loss": 0.9441515147517131,
+          "agg_error": null
+        },
+        {
+          "round": 2,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 337.190288,
+          "train_loss": 0.3596934843780282,
+          "agg_error": null
+        },
+        {
+          "round": 3,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 505.784928,
+          "train_loss": 0.3354409642965008,
+          "agg_error": null
+        },
+        {
+          "round": 4,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 674.379568,
+          "train_loss": 0.2779153994895379,
+          "agg_error": null
+        },
+        {
+          "round": 5,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 842.974208,
+          "train_loss": 0.3010996486295163,
+          "agg_error": null
+        },
+        {
+          "round": 6,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 1011.568848,
+          "train_loss": 0.23469890163349677,
+          "agg_error": null
+        },
+        {
+          "round": 7,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 1180.163488,
+          "train_loss": 0.23852429671119757,
+          "agg_error": null
+        },
+        {
+          "round": 8,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 1348.758128,
+          "train_loss": 0.2033713830575246,
+          "agg_error": null
+        },
+        {
+          "round": 9,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 1517.352768,
+          "train_loss": 0.27459821214140256,
+          "agg_error": null
+        },
+        {
+          "round": 10,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 1685.947408,
+          "train_loss": 0.23397601983050173,
+          "agg_error": null
+        },
+        {
+          "round": 11,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 1854.542048,
+          "train_loss": 0.21014518325336087,
+          "agg_error": null
+        },
+        {
+          "round": 12,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 2023.136688,
+          "train_loss": 0.31390502735636683,
+          "agg_error": null
+        },
+        {
+          "round": 13,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 2191.731328,
+          "train_loss": 0.22958630902560817,
+          "agg_error": null
+        },
+        {
+          "round": 14,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 2360.325968,
+          "train_loss": 0.21917183448435945,
+          "agg_error": null
+        },
+        {
+          "round": 15,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 2528.920608,
+          "train_loss": 0.25452750941959723,
+          "agg_error": null
+        },
+        {
+          "round": 16,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 2697.515248,
+          "train_loss": 0.23327283414596636,
+          "agg_error": null
+        },
+        {
+          "round": 17,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 2866.109888,
+          "train_loss": 0.2773477188113629,
+          "agg_error": null
+        },
+        {
+          "round": 18,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 3034.704528,
+          "train_loss": 0.2532943575527095,
+          "agg_error": null
+        },
+        {
+          "round": 19,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 3203.299168,
+          "train_loss": 0.27111321006162736,
+          "agg_error": null
+        },
+        {
+          "round": 20,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 3371.893808,
+          "train_loss": 0.21347801074562361,
+          "agg_error": null
+        },
+        {
+          "round": 21,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 3540.488448,
+          "train_loss": 0.32461031086396164,
+          "agg_error": null
+        },
+        {
+          "round": 22,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 3709.083088,
+          "train_loss": 0.24708771698706253,
+          "agg_error": null
+        },
+        {
+          "round": 23,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 3877.677728,
+          "train_loss": 0.22432260733824463,
+          "agg_error": null
+        },
+        {
+          "round": 24,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 4046.272368,
+          "train_loss": 0.2904909669492126,
+          "agg_error": null
+        },
+        {
+          "round": 25,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 4214.867008,
+          "train_loss": 0.16257214486758373,
+          "agg_error": null
+        },
+        {
+          "round": 26,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 4383.461648,
+          "train_loss": 0.24029863197684723,
+          "agg_error": null
+        },
+        {
+          "round": 27,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 4552.056288,
+          "train_loss": 0.18996055875421614,
+          "agg_error": null
+        },
+        {
+          "round": 28,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 4720.650928,
+          "train_loss": 0.2779279117548331,
+          "agg_error": null
+        },
+        {
+          "round": 29,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 4889.245568,
+          "train_loss": 0.2890965667884881,
+          "agg_error": null
+        },
+        {
+          "round": 30,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 5057.840208,
+          "train_loss": 0.283188863380625,
+          "agg_error": null
+        },
+        {
+          "round": 31,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 5226.434848,
+          "train_loss": 0.2505964060781912,
+          "agg_error": null
+        },
+        {
+          "round": 32,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 5395.029488,
+          "train_loss": 0.24351065501133615,
+          "agg_error": null
+        },
+        {
+          "round": 33,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 5563.624128,
+          "train_loss": 0.3637352336973382,
+          "agg_error": null
+        },
+        {
+          "round": 34,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 5732.218768,
+          "train_loss": 0.2332712821263171,
+          "agg_error": null
+        },
+        {
+          "round": 35,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 5900.813408,
+          "train_loss": 0.2839743110005697,
+          "agg_error": null
+        },
+        {
+          "round": 36,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 6069.408048,
+          "train_loss": 0.2070252361021091,
+          "agg_error": null
+        },
+        {
+          "round": 37,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 6238.002688,
+          "train_loss": 0.29302859975963175,
+          "agg_error": null
+        },
+        {
+          "round": 38,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 6406.597328,
+          "train_loss": 0.2027487369922606,
+          "agg_error": null
+        },
+        {
+          "round": 39,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 6575.191968,
+          "train_loss": 0.25126502426485997,
+          "agg_error": null
+        },
+        {
+          "round": 40,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 6743.786608,
+          "train_loss": 0.28950626958181586,
+          "agg_error": null
+        },
+        {
+          "round": 41,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 6912.381248,
+          "train_loss": 0.3055760663291349,
+          "agg_error": null
+        },
+        {
+          "round": 42,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 7080.975888,
+          "train_loss": 0.2937541779104351,
+          "agg_error": null
+        },
+        {
+          "round": 43,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 7249.570528,
+          "train_loss": 0.23101788939217466,
+          "agg_error": null
+        },
+        {
+          "round": 44,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 7418.165168,
+          "train_loss": 0.2879874346272261,
+          "agg_error": null
+        },
+        {
+          "round": 45,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 7586.759808,
+          "train_loss": 0.3230377705593189,
+          "agg_error": null
+        },
+        {
+          "round": 46,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 7755.354448,
+          "train_loss": 0.23464690621893952,
+          "agg_error": null
+        },
+        {
+          "round": 47,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 7923.949088,
+          "train_loss": 0.22636207012845444,
+          "agg_error": null
+        },
+        {
+          "round": 48,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 8092.543728,
+          "train_loss": 0.21657953200934163,
+          "agg_error": null
+        },
+        {
+          "round": 49,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 8261.138368,
+          "train_loss": 0.24051275287964982,
+          "agg_error": null
+        },
+        {
+          "round": 50,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 8429.733008,
+          "train_loss": 0.20639696783778727,
+          "agg_error": null
+        },
+        {
+          "round": 51,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 8598.327648,
+          "train_loss": 0.13286102710986641,
+          "agg_error": null
+        },
+        {
+          "round": 52,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 8766.922288,
+          "train_loss": 0.29152021741606926,
+          "agg_error": null
+        },
+        {
+          "round": 53,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 8935.516928,
+          "train_loss": 0.21727935260212602,
+          "agg_error": null
+        },
+        {
+          "round": 54,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 9104.111568,
+          "train_loss": 0.21307132288982075,
+          "agg_error": null
+        },
+        {
+          "round": 55,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 9272.706208,
+          "train_loss": 0.2281661780973581,
+          "agg_error": null
+        },
+        {
+          "round": 56,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 9441.300848,
+          "train_loss": 0.19719122390796062,
+          "agg_error": null
+        },
+        {
+          "round": 57,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 9609.895488,
+          "train_loss": 0.18457914730103697,
+          "agg_error": null
+        },
+        {
+          "round": 58,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 9778.490128,
+          "train_loss": 0.17500705880749112,
+          "agg_error": null
+        },
+        {
+          "round": 59,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 9947.084768,
+          "train_loss": 0.19143364857333978,
+          "agg_error": null
+        },
+        {
+          "round": 60,
+          "uplink_mb": 168.59464,
+          "cum_uplink_mb": 10115.679408,
+          "train_loss": 0.19191225394391584,
+          "agg_error": null
+        }
+      ],
+      "heldout": {
+        "0": {
+          "mean_user_f1": 0.9351380801292314,
+          "pooled_macro_f1": 0.9394791196329081,
+          "accuracy": 0.9384775808133472,
+          "worst10_f1": 0.89131885670367,
+          "mean_user_acc": 0.9372474016989184
+        },
+        "1": {
+          "mean_user_f1": 0.9476852899981366,
+          "pooled_macro_f1": 0.9485686587957188,
+          "accuracy": 0.9468196037539103,
+          "worst10_f1": 0.924031007751938,
+          "mean_user_acc": 0.9471524730500914
+        },
+        "5": {
+          "mean_user_f1": 0.9506246004006683,
+          "pooled_macro_f1": 0.9548125277601294,
+          "accuracy": 0.9530761209593326,
+          "worst10_f1": 0.9077212806026366,
+          "mean_user_acc": 0.9516648594219892
+        },
+        "10": {
+          "mean_user_f1": 0.9558027045714913,
+          "pooled_macro_f1": 0.9607935566491447,
+          "accuracy": 0.959332638164755,
+          "worst10_f1": 0.9077212806026366,
+          "mean_user_acc": 0.9578364303721619
+        }
+      },
+      "heldout_hmm": {},
+      "heldout_transductive": null,
+      "before_personalization": null,
+      "client_acc_mean": 0.9262151331791266,
+      "client_acc_std": 0.059712003804814034,
+      "worst10_acc": 0.8239726027397261,
+      "client_acc": [
+        1.0,
+        0.9122807017543859,
+        0.8983050847457628,
+        0.9354838709677419,
+        0.864406779661017,
+        0.9811320754716981,
+        0.9622641509433962,
+        0.8,
+        0.8548387096774194,
+        0.85,
+        1.0,
+        0.9285714285714286,
+        0.8985507246376812,
+        0.9117647058823529,
+        0.9558823529411765,
+        0.987012987012987,
+        0.9436619718309859,
+        1.0,
+        1.0,
+        0.821917808219178,
+        0.9444444444444444
       ]
     },
     {
@@ -47254,22 +48265,24 @@
       "short": "FedAvg",
       "label": "FedAvg from scratch",
       "slot": 7,
-      "n": 3,
+      "n": 5,
       "seeds": [
         0,
         1,
-        2
+        2,
+        3,
+        4
       ],
-      "acc": 0.90241873217034,
-      "acc_std": 0.007460829291301484,
-      "f1": 0.9068790566377887,
-      "f1_std": 0.009840431424856216,
-      "w10": 0.7235766421286157,
-      "w10_std": 0.014942037562908173,
-      "zero": 0.953175604618742,
-      "zero_std": 0.007654240775771754,
-      "few": 0.9589617642822299,
-      "few_std": 0.03452997867812176,
+      "acc": 0.891949669342299,
+      "acc_std": 0.01811057978535855,
+      "f1": 0.8940570710184454,
+      "f1_std": 0.023114470799686707,
+      "w10": 0.6997343887346072,
+      "w10_std": 0.045922068321529154,
+      "zero": 0.9361792630657767,
+      "zero_std": 0.041426932510117434,
+      "few": 0.9603017807854016,
+      "few_std": 0.025792379878729652,
       "few_label": "10 windows (25.6 s)",
       "transductive": false,
       "uplink_mb_client_round": 42.148664199999985
@@ -47281,25 +48294,56 @@
       "short": "V0",
       "label": "V0 \u00b7 Full fine-tuning",
       "slot": 1,
-      "n": 3,
+      "n": 5,
       "seeds": [
         0,
         1,
-        2
+        2,
+        3,
+        4
       ],
-      "acc": 0.9173036814413962,
-      "acc_std": 0.008328500347686634,
-      "f1": 0.9239593728848724,
-      "f1_std": 0.008141492921782236,
-      "w10": 0.7444582155000532,
-      "w10_std": 0.05899808236309707,
-      "zero": 0.942989265859593,
-      "zero_std": 0.0177412242886572,
-      "few": 0.9427358164013077,
-      "few_std": 0.018618148218840645,
+      "acc": 0.918480156827786,
+      "acc_std": 0.00821705252820222,
+      "f1": 0.924736165991051,
+      "f1_std": 0.007985305090606474,
+      "w10": 0.7484891443821292,
+      "w10_std": 0.046344709384752415,
+      "zero": 0.9474271608998504,
+      "zero_std": 0.014077643288302903,
+      "few": 0.9486630590592874,
+      "few_std": 0.016124149444057507,
       "few_label": "10 windows (25.6 s)",
       "transductive": false,
       "uplink_mb_client_round": 42.148664199999985
+    },
+    {
+      "encoder": "ssl_wearables",
+      "encoder_display": "ssl-wearables",
+      "method": "v1_head_only",
+      "short": "V1",
+      "label": "V1 \u00b7 Head only",
+      "slot": 4,
+      "n": 5,
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "acc": 0.7630541869616357,
+      "acc_std": 0.025758065490940344,
+      "f1": 0.772749942225796,
+      "f1_std": 0.023035562722787964,
+      "w10": 0.6448859357797839,
+      "w10_std": 0.050921264931597196,
+      "zero": 0.7317078499522043,
+      "zero_std": 0.03035165641311715,
+      "few": 0.7775106468736606,
+      "few_std": 0.013508326529239388,
+      "few_label": "10 windows (25.6 s)",
+      "transductive": false,
+      "uplink_mb_client_round": 0.27218819999999994
     },
     {
       "encoder": "ssl_wearables",
@@ -47308,25 +48352,114 @@
       "short": "V3",
       "label": "V3 \u00b7 LoRA, exact avg",
       "slot": 3,
-      "n": 3,
+      "n": 5,
       "seeds": [
         0,
         1,
-        2
+        2,
+        3,
+        4
       ],
-      "acc": 0.8951007594615361,
-      "acc_std": 0.017886140625414368,
-      "f1": 0.8971906436713671,
-      "f1_std": 0.021628682572931653,
-      "w10": 0.7156908473527755,
-      "w10_std": 0.031123169806730064,
-      "zero": 0.9235084396244798,
-      "zero_std": 0.024138051872342955,
-      "few": 0.9479187535463941,
-      "few_std": 0.03180387193166668,
+      "acc": 0.90205324897574,
+      "acc_std": 0.01672546174449757,
+      "f1": 0.9048281557621916,
+      "f1_std": 0.019761486606895827,
+      "w10": 0.7296554834877551,
+      "w10_std": 0.02952472657761835,
+      "zero": 0.9253039871390151,
+      "zero_std": 0.017552691277021717,
+      "few": 0.9476994860660943,
+      "few_std": 0.022612725213671674,
       "few_label": "10 windows (25.6 s)",
       "transductive": false,
       "uplink_mb_client_round": 1.2270361999999995
+    },
+    {
+      "encoder": "ssl_wearables",
+      "encoder_display": "ssl-wearables",
+      "method": "v5_abl_fixed_rank",
+      "short": "V5 fixed r=8",
+      "label": "V5 with one LoRA rank (r = 8) on every device",
+      "slot": 2,
+      "n": 5,
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "acc": 0.9351574465345734,
+      "acc_std": 0.006350863978172799,
+      "f1": 0.9400202567679805,
+      "f1_std": 0.006549892741740174,
+      "w10": 0.8350517970916609,
+      "w10_std": 0.023168010766077964,
+      "zero": 0.8880049549212863,
+      "zero_std": 0.025359724326549773,
+      "few": 0.9410814488379241,
+      "few_std": 0.03548756791473239,
+      "few_label": "10 windows (25.6 s)",
+      "transductive": true,
+      "uplink_mb_client_round": 1.2270121999999999
+    },
+    {
+      "encoder": "ssl_wearables",
+      "encoder_display": "ssl-wearables",
+      "method": "v5_abl_no_local_norm",
+      "short": "V5 \u2212norm/adapter",
+      "label": "V5 without local norm and input adapter",
+      "slot": 2,
+      "n": 5,
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "acc": 0.8913506984148745,
+      "acc_std": 0.014443889705426044,
+      "f1": 0.8935877166175683,
+      "f1_std": 0.01940441684977952,
+      "w10": 0.7256360387619414,
+      "w10_std": 0.03113194362099154,
+      "zero": 0.8038672748847902,
+      "zero_std": 0.056115666532440676,
+      "few": 0.8951052344893796,
+      "few_std": 0.053833032076732394,
+      "few_label": "10 windows (25.6 s)",
+      "transductive": true,
+      "uplink_mb_client_round": 0.7585399
+    },
+    {
+      "encoder": "ssl_wearables",
+      "encoder_display": "ssl-wearables",
+      "method": "v5_abl_shared_head",
+      "short": "V5 \u2212personal head",
+      "label": "V5 with a shared classifier",
+      "slot": 2,
+      "n": 5,
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "acc": 0.9369876258426219,
+      "acc_std": 0.007767539441525168,
+      "f1": 0.9422459629253493,
+      "f1_std": 0.008379981883564449,
+      "w10": 0.8293795092553123,
+      "w10_std": 0.020329732088250955,
+      "zero": 0.8633731741410934,
+      "zero_std": 0.04004489791158326,
+      "few": 0.9192860486032177,
+      "few_std": 0.0321284503143443,
+      "few_label": "10 windows (25.6 s)",
+      "transductive": true,
+      "uplink_mb_client_round": 0.7601239
     },
     {
       "encoder": "ssl_wearables",
@@ -47335,22 +48468,24 @@
       "short": "V5",
       "label": "V5 \u00b7 FedPEFT-IMU (proposed)",
       "slot": 2,
-      "n": 3,
+      "n": 5,
       "seeds": [
         0,
         1,
-        2
+        2,
+        3,
+        4
       ],
-      "acc": 0.9380406864582369,
-      "acc_std": 0.010683916453368502,
-      "f1": 0.94243150838287,
-      "f1_std": 0.01151772131698955,
-      "w10": 0.8428019084106295,
-      "w10_std": 0.011287376709968829,
-      "zero": 0.8600371915987185,
-      "zero_std": 0.01214779530734709,
-      "few": 0.8805987675430224,
-      "few_std": 0.0768300704442291,
+      "acc": 0.937957444196973,
+      "acc_std": 0.01157723452350564,
+      "f1": 0.9427477683069917,
+      "f1_std": 0.011730244219823781,
+      "w10": 0.8369094245601371,
+      "w10_std": 0.01580417758412622,
+      "zero": 0.8791792139298679,
+      "zero_std": 0.027762689100106253,
+      "few": 0.9055419635431864,
+      "few_std": 0.06418681591858641,
       "few_label": "10 windows (25.6 s)",
       "transductive": true,
       "uplink_mb_client_round": 0.7585399
@@ -47908,8 +49043,8 @@
     "Highest worst-10 % client F1 per encoder: LIMU-BERT V5 0.755; ssl-wearables V5 0.845; UniMTS V5 0.752; HALO V5 0.675; Conv-GRU Ditto 0.749.",
     "New users, zero-shot (V5 = nearest global prototype; BatchNorm encoders first estimate their norm statistics from the new user's unlabelled windows): LIMU-BERT V5 0.881 vs V3 0.865; ssl-wearables V5 0.849 vs V3 0.927; UniMTS V5 0.805 vs V3 0.905; HALO V5 0.753 vs V3 0.710. On average the shared classifier of V3 transfers better to brand-new users than V5's prototype rule (-0.030); V5's advantage is on the devices that trained with it.",
     "Transductive zero-shot (V5's prototypes first refined on the new user's unlabelled windows, no labels and no communication): LIMU-BERT 0.881 -> 0.899; ssl-wearables 0.849 -> 0.857; UniMTS 0.805 -> 0.905; HALO 0.753 -> 0.750.",
-    "For 1 of 31 federated models, 5 windows (12.8 s) of labels score below zero-shot. The models with the weaker half of zero-shot scores gain +0.089 on average from 5 windows (12.8 s) of labels, the stronger half changes by +0.038. The few-shot fit already corrects for its class-balanced sample, so the remaining loss suggests the classifier over-fits the few labelled windows per class; regularising it towards the global classifier is the next step.",
-    "Budget note: ssl-wearables, HALO, UniMTS ran with a reduced compute budget (see the callouts), so compare its methods with each other.",
+    "For 1 of 32 federated models, 5 windows (12.8 s) of labels score below zero-shot. The models with the weaker half of zero-shot scores gain +0.087 on average from 5 windows (12.8 s) of labels, the stronger half changes by +0.034. The few-shot fit already corrects for its class-balanced sample, so the remaining loss suggests the classifier over-fits the few labelled windows per class; regularising it towards the global classifier is the next step.",
+    "Budget note: ssl-wearables, UniMTS, HALO ran with a reduced compute budget (see the callouts), so compare its methods with each other.",
     "All numbers come from one user split (seed 0). Differences of a few F1 points should be confirmed with the 'full' profile (3 held-out lists) before they are claimed."
   ]
 }

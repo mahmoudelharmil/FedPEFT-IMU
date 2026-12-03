@@ -1,6 +1,6 @@
 {
   "title": "FedPEFT-IMU \u2014 Experimental Results",
-  "generated": "08 November 2026, 17:48",
+  "generated": "03 December 2026, 04:30",
   "profile": "enhanced",
   "host": {
     "python": "3.13.7",
@@ -463,6 +463,293 @@
       "federated": [
         "adapter",
         "encoder",
+        "head",
+        "norm",
+        "norm_stats",
+        "shared_head"
+      ],
+      "local": []
+    },
+    {
+      "name": "v5_full",
+      "short": "V5 full FT",
+      "label": "FedPEAR with full fine-tuning instead of LoRA",
+      "slot": 1,
+      "description": "V5's local norm, input adapter, personal head, prototypes and final fine-tuning, but every encoder weight is fine-tuned and averaged (FedAvg) instead of LoRA adapters.",
+      "trained": [
+        "adapter",
+        "encoder",
+        "global_head",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "encoder",
+        "global_head",
+        "shared_head"
+      ],
+      "local": [
+        "adapter",
+        "head",
+        "norm",
+        "norm_stats"
+      ]
+    },
+    {
+      "name": "v5_frozen",
+      "short": "V5 frozen enc.",
+      "label": "FedPEAR with a frozen encoder (head only + local parts)",
+      "slot": 4,
+      "description": "V5's local norm, input adapter, personal head, prototypes and final fine-tuning; the encoder is frozen (no LoRA): only the shared head g is federated.",
+      "trained": [
+        "adapter",
+        "global_head",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "global_head",
+        "shared_head"
+      ],
+      "local": [
+        "adapter",
+        "head",
+        "norm",
+        "norm_stats"
+      ]
+    },
+    {
+      "name": "fedbn",
+      "short": "FedBN",
+      "label": "FedBN (local normalisation, Li et al., ICLR 2021)",
+      "slot": 1,
+      "description": "V0 with the normalisation layers (weights and statistics) kept on every device; everything else, including the classifier, is averaged.",
+      "trained": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "adapter",
+        "encoder",
+        "head",
+        "shared_head"
+      ],
+      "local": [
+        "norm",
+        "norm_stats"
+      ]
+    },
+    {
+      "name": "fedrep",
+      "short": "FedRep",
+      "label": "FedRep (shared representation, personal head; Collins et al., ICML 2021)",
+      "slot": 8,
+      "description": "Every round a client first trains its personal classifier with the representation frozen, then the representation (encoder, norm, adapter, g) with the classifier frozen; only the representation is averaged.",
+      "trained": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "adapter",
+        "encoder",
+        "norm",
+        "norm_stats",
+        "shared_head"
+      ],
+      "local": [
+        "head"
+      ]
+    },
+    {
+      "name": "fedproto",
+      "short": "FedProto",
+      "label": "FedProto (only class prototypes shared; Tan et al., AAAI 2022)",
+      "slot": 7,
+      "description": "Every device keeps its whole model (initialised from the pretrained encoder); only class prototypes are exchanged and pull the local embeddings together.",
+      "trained": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [],
+      "local": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "norm_stats",
+        "shared_head"
+      ]
+    },
+    {
+      "name": "flexlora",
+      "short": "FlexLoRA",
+      "label": "FlexLoRA (heterogeneous ranks, SVD redistribution; Bai et al., 2024)",
+      "slot": 6,
+      "description": "Rank tiers 2/4/8; the server averages the clients' adapter products and re-factors the mean with a truncated SVD. Nothing is folded into W0, so no dense correction is sent.",
+      "trained": [
+        "head",
+        "lora",
+        "shared_head"
+      ],
+      "federated": [
+        "head",
+        "lora",
+        "shared_head"
+      ],
+      "local": []
+    },
+    {
+      "name": "v5_flexlora",
+      "short": "V5 approx. agg.",
+      "label": "FedPEAR with approximate (FlexLoRA) aggregation",
+      "slot": 2,
+      "description": "V5 with the FlexLoRA rule instead of exact aggregation: no residual is folded into W0, so clients download only the truncated adapters (no dense correction).",
+      "trained": [
+        "adapter",
+        "global_head",
+        "head",
+        "lora",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "global_head",
+        "lora",
+        "shared_head"
+      ],
+      "local": [
+        "adapter",
+        "head",
+        "norm",
+        "norm_stats"
+      ]
+    },
+    {
+      "name": "fedsa_lora",
+      "short": "FedSA-LoRA",
+      "label": "FedSA-LoRA (A shared, B local; Guo et al., 2025)",
+      "slot": 5,
+      "description": "LoRA r=8: only the A factors (and the heads) are averaged; every device keeps its own B.",
+      "trained": [
+        "head",
+        "lora",
+        "shared_head"
+      ],
+      "federated": [
+        "head",
+        "lora",
+        "shared_head"
+      ],
+      "local": []
+    },
+    {
+      "name": "ffa_lora",
+      "short": "FFA-LoRA",
+      "label": "FFA-LoRA (A frozen, only B trained; Sun et al., ICLR 2024)",
+      "slot": 3,
+      "description": "LoRA r=8 with the random A factors frozen and shared: only B (and the heads) is trained and averaged, which makes plain averaging exact.",
+      "trained": [
+        "head",
+        "lora",
+        "shared_head"
+      ],
+      "federated": [
+        "head",
+        "lora",
+        "shared_head"
+      ],
+      "local": []
+    },
+    {
+      "name": "v0_q8",
+      "short": "V0 8-bit",
+      "label": "Full fine-tuning, 8-bit quantised uplink",
+      "slot": 1,
+      "description": "V0 whose upload (the change of every weight) is quantised to 8 bits per value with one fp32 scale per tensor.",
+      "trained": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "norm_stats",
+        "shared_head"
+      ],
+      "local": []
+    },
+    {
+      "name": "v0_topk",
+      "short": "V0 top-1 %",
+      "label": "Full fine-tuning, top-1 % sparsified uplink with error feedback",
+      "slot": 1,
+      "description": "V0 whose upload keeps the 1 % largest changes of every tensor (value + index); the rest is carried to the client's next upload (error feedback).",
+      "trained": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "adapter",
+        "encoder",
+        "head",
+        "norm",
+        "norm_stats",
+        "shared_head"
+      ],
+      "local": []
+    },
+    {
+      "name": "v0_last",
+      "short": "Last stage",
+      "label": "Fine-tuning of the last encoder stage + heads",
+      "slot": 4,
+      "description": "Only the last stage of the encoder (with its normalisation) and the heads are trained and averaged; the earlier stages stay frozen.",
+      "trained": [
+        "encoder",
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
+        "encoder",
+        "head",
+        "norm",
+        "norm_stats",
+        "shared_head"
+      ],
+      "local": []
+    },
+    {
+      "name": "v1_norm",
+      "short": "Norm + heads",
+      "label": "Normalisation layers + heads (federated, BitFit-style)",
+      "slot": 4,
+      "description": "The encoder is frozen except its normalisation layers; these and the heads are trained and averaged (shared, not local as in V5).",
+      "trained": [
+        "head",
+        "norm",
+        "shared_head"
+      ],
+      "federated": [
         "head",
         "norm",
         "norm_stats",
@@ -16778,6 +17065,1121 @@
         0.737388242923982,
         0.2052738336713996,
         0.1882145998240985
+      ]
+    },
+    {
+      "encoder": "ssl_wearables",
+      "encoder_display": "ssl-wearables",
+      "method": "ditto_ft",
+      "tag": "",
+      "short": "Ditto-FT",
+      "label": "Ditto on the pretrained encoder",
+      "slot": 6,
+      "seeds": [
+        0
+      ],
+      "config": {
+        "rounds": 80,
+        "clients": 106,
+        "clients_per_round": 21,
+        "local_epochs": 1,
+        "max_local_steps": 8,
+        "batch_size": 64,
+        "lr": 0.0003,
+        "lr_head": 0.002,
+        "r_max": null,
+        "tiers": null,
+        "aggregation": "fedavg",
+        "proto_weight": 0.0,
+        "tau_train": 0.0,
+        "tau_inf": 0.0,
+        "personal_head_plain_ce": true,
+        "ditto_lambda": 0.1,
+        "hmm": true,
+        "final_personalization_steps": 0,
+        "classwise_head": true,
+        "new_user_local_init": null,
+        "new_user_head": null,
+        "global_head_weight": 0.0,
+        "personalize_lora": null,
+        "new_user_init_upload_mb": 0.0,
+        "augment": false,
+        "clients_per_round_frac": 0.2,
+        "compress": null,
+        "density": null,
+        "lora_share": null,
+        "last_stage": false,
+        "split_mode": "chronological"
+      },
+      "macro_f1": 0.6377825894406225,
+      "macro_f1_std": 0.0,
+      "accuracy": 0.8154568268426434,
+      "worst10_f1": 0.3165324922131337,
+      "client_f1_std": 0.20760222882871077,
+      "client_f1_mean": 0.6364357509404114,
+      "per_class_f1": [
+        0.8706896551724138,
+        0.4434876210979548,
+        0.7472371776707283,
+        0.9033121972352408,
+        0.532347504621072,
+        0.32962138084632514
+      ],
+      "client_f1": [
+        0.6377927293589943,
+        0.43002073874782804,
+        0.48079417417444326,
+        0.7723577235772358,
+        0.6112066059993259,
+        0.3901209677419355,
+        0.6881927018510537,
+        0.5293965293965294,
+        0.4832046332046332,
+        0.626114463204988,
+        0.4515837104072398,
+        0.7922480620155039,
+        0.4416597537006655,
+        0.18176082314113765,
+        0.596067244611059,
+        0.966131907308378,
+        0.978021978021978,
+        0.9892933618843683,
+        0.6239799121155053,
+        0.6472332088185747,
+        0.9969788519637462,
+        0.7821921668075514,
+        0.5964929559129012,
+        0.4557226399331662,
+        0.8960144927536232,
+        0.565009447331129,
+        0.6689582936583508,
+        0.8116846738695479,
+        0.5918866080156403,
+        0.8271857923497268,
+        0.4927929413704956,
+        0.28189792663476876,
+        0.9556135151155898,
+        0.4078536754507628,
+        0.541738407245661,
+        0.22101812366737741,
+        0.34826603792121036,
+        0.8033337762401802,
+        0.37684537684537683,
+        0.9089144393011797,
+        0.5644550707312214,
+        0.5227355703806964,
+        0.44093464447252284,
+        0.9151239958085924,
+        0.9921259842519685,
+        0.2954971643343736,
+        0.5989770664906781,
+        0.6707884768740031,
+        0.950136612021858,
+        0.4570424555364314,
+        0.9766967924862662,
+        0.540488922841864,
+        0.5918331494946856,
+        0.9932584269662922,
+        0.9877153558052434,
+        1.0,
+        0.5508547008547009,
+        0.4206051841626679,
+        0.3059523809523809,
+        0.42478770289154033,
+        0.688066184125585,
+        0.8837788513150832,
+        0.4261847937265599,
+        0.5879246730922709,
+        0.8830253178079266,
+        0.42840922744202803,
+        0.6781701192718143,
+        0.6582460568323872,
+        0.47382007969021833,
+        0.5309160305343512,
+        0.4408129485666219,
+        0.4316394527802295,
+        0.9655172413793104,
+        0.28519061583577715,
+        0.7354721041200869,
+        0.7600995123237116,
+        0.6308122664066671,
+        0.6558346321842323,
+        0.5958398104967059,
+        0.718035682741565,
+        0.5362439037461815,
+        0.579626312384933,
+        0.6301054804134665,
+        0.5836436170212767,
+        0.9803921568627451,
+        0.5324045896170059,
+        0.6881954523463958,
+        0.9456740442655935,
+        0.7403429432824571,
+        0.5287378277153558,
+        0.8246797206584512,
+        0.7004328432843284,
+        0.4926463306808135,
+        0.8794388272749536,
+        0.8293103448275863,
+        0.5244129000568433,
+        0.7025363386682727,
+        0.5009216305858097,
+        0.5113217482885729,
+        0.9291774891774892,
+        0.5267413890168381,
+        0.3874543218193696,
+        0.41191411008900763,
+        0.40902826647900536,
+        0.6231894231894232,
+        0.9582309582309583
+      ],
+      "confusion": [
+        [
+          101,
+          5,
+          18,
+          0,
+          0,
+          3
+        ],
+        [
+          3,
+          412,
+          571,
+          27,
+          21,
+          112
+        ],
+        [
+          1,
+          143,
+          5274,
+          711,
+          36,
+          67
+        ],
+        [
+          0,
+          26,
+          1616,
+          11468,
+          34,
+          10
+        ],
+        [
+          0,
+          7,
+          137,
+          13,
+          144,
+          1
+        ],
+        [
+          0,
+          119,
+          268,
+          18,
+          4,
+          148
+        ]
+      ],
+      "uplink_mb_client_round": 42.14864822857142,
+      "uplink_mb_round": 885.1216128,
+      "downlink_mb_round": 885.1204319999999,
+      "total_uplink_mb": 70809.729024,
+      "uplink_params_client_round": 10537162.057142854,
+      "uplink_reduction_vs_v0": 1.0,
+      "per_rank": {
+        "r8": {
+          "train_mem_mb": 400.4619189333333,
+          "client_time_s": 0.49337816982054694,
+          "trainable_params": 10525458,
+          "uplink_mb_per_update": 42.148624
+        }
+      },
+      "target_f1": 0.512139423364185,
+      "rounds_to_target": 8.0,
+      "mb_to_target": 7081.009536,
+      "time_to_target_s": 267.9879349999828,
+      "reached_target": true,
+      "trainable_params": 10525458.0,
+      "train_state_mb": 126.305496,
+      "client_mem_mb": 400.4619189333333,
+      "client_mem_mb_max": 4621.310192,
+      "client_time_s": 0.49337816982054694,
+      "total_time_s": 2334.343016300001,
+      "tier_f1": {},
+      "participation": {
+        "min": 8,
+        "median": 15.5,
+        "max": 26,
+        "never": 0
+      },
+      "param_counts": {
+        "encoder": 10445760,
+        "lora": 0,
+        "norm": 11648,
+        "norm_stats": 11648,
+        "adapter": 12,
+        "shared_head": 67648,
+        "head": 390,
+        "global_head": 0,
+        "const": 12800
+      },
+      "evals": [
+        {
+          "round": 8,
+          "cum_uplink_mb": 7081.009536,
+          "elapsed_s": 267.9879349999828,
+          "macro_f1": 0.6347722819969764,
+          "accuracy": 0.785156613068129,
+          "worst10_f1": 0.3199932123961711,
+          "client_f1_std": 0.1855989967400513,
+          "client_f1_mean": 0.6165233496267286,
+          "client_acc_mean": 0.7764482078504512,
+          "macro_f1_hmm": 0.3980556181389396
+        },
+        {
+          "round": 16,
+          "cum_uplink_mb": 14161.978368,
+          "elapsed_s": 494.83228309999686,
+          "macro_f1": 0.6477309122643922,
+          "accuracy": 0.7974254112835766,
+          "worst10_f1": 0.3064559084834899,
+          "client_f1_std": 0.20033012108596435,
+          "client_f1_mean": 0.6200529219270389,
+          "client_acc_mean": 0.7917671679451764,
+          "macro_f1_hmm": 0.5088793843872891
+        },
+        {
+          "round": 24,
+          "cum_uplink_mb": 21242.9472,
+          "elapsed_s": 722.6131498999894,
+          "macro_f1": 0.5985566417817255,
+          "accuracy": 0.7953341388604889,
+          "worst10_f1": 0.30376687580603684,
+          "client_f1_std": 0.19846598950233055,
+          "client_f1_mean": 0.6161964465773861,
+          "client_acc_mean": 0.7909686722690826,
+          "macro_f1_hmm": 0.5079455887088323
+        },
+        {
+          "round": 32,
+          "cum_uplink_mb": 28323.916032,
+          "elapsed_s": 953.3934443999897,
+          "macro_f1": 0.6470198497661267,
+          "accuracy": 0.7910586485732874,
+          "worst10_f1": 0.2712255652245625,
+          "client_f1_std": 0.21226415398183426,
+          "client_f1_mean": 0.6098296800975322,
+          "client_acc_mean": 0.7856618183327465,
+          "macro_f1_hmm": 0.5798785903162275
+        },
+        {
+          "round": 40,
+          "cum_uplink_mb": 35404.884864,
+          "elapsed_s": 1180.822867400013,
+          "macro_f1": 0.6035536123726272,
+          "accuracy": 0.794637048052793,
+          "worst10_f1": 0.31556581702764425,
+          "client_f1_std": 0.19400172003860391,
+          "client_f1_mean": 0.6186901208363993,
+          "client_acc_mean": 0.7876018778077972,
+          "macro_f1_hmm": 0.5504562572535676
+        },
+        {
+          "round": 48,
+          "cum_uplink_mb": 42485.853696,
+          "elapsed_s": 1411.8771028000046,
+          "macro_f1": 0.6056042894848905,
+          "accuracy": 0.7888744307091737,
+          "worst10_f1": 0.3453472564794634,
+          "client_f1_std": 0.1876229786523226,
+          "client_f1_mean": 0.608092802004819,
+          "client_acc_mean": 0.7823836668628864,
+          "macro_f1_hmm": 0.5378342392158169
+        },
+        {
+          "round": 56,
+          "cum_uplink_mb": 49566.822528,
+          "elapsed_s": 1640.804191800009,
+          "macro_f1": 0.6019828725010431,
+          "accuracy": 0.7997490473092295,
+          "worst10_f1": 0.3461444028353761,
+          "client_f1_std": 0.18915171483866267,
+          "client_f1_mean": 0.6200683909508145,
+          "client_acc_mean": 0.7960550365181196,
+          "macro_f1_hmm": 0.5522490334971668
+        },
+        {
+          "round": 64,
+          "cum_uplink_mb": 56647.79136,
+          "elapsed_s": 1885.3298100000247,
+          "macro_f1": 0.60186356349432,
+          "accuracy": 0.8026768287015522,
+          "worst10_f1": 0.2973465419416216,
+          "client_f1_std": 0.20184696788100026,
+          "client_f1_mean": 0.6187062536589557,
+          "client_acc_mean": 0.7950648148876864,
+          "macro_f1_hmm": 0.5543220962848411
+        },
+        {
+          "round": 72,
+          "cum_uplink_mb": 63728.760192,
+          "elapsed_s": 2115.496713200002,
+          "macro_f1": 0.6069440650829865,
+          "accuracy": 0.8113207547169812,
+          "worst10_f1": 0.33355342224991047,
+          "client_f1_std": 0.1984097415578815,
+          "client_f1_mean": 0.6228278484672038,
+          "client_acc_mean": 0.8050501848669435,
+          "macro_f1_hmm": 0.5580587844645072
+        },
+        {
+          "round": 80,
+          "cum_uplink_mb": 70809.729024,
+          "elapsed_s": 2334.3428578000166,
+          "macro_f1": 0.6377825894406225,
+          "accuracy": 0.8154568268426434,
+          "worst10_f1": 0.3165324922131337,
+          "client_f1_std": 0.20760222882871077,
+          "client_f1_mean": 0.6364357509404114,
+          "client_acc_mean": 0.8086860034911356,
+          "macro_f1_hmm": 0.5665718613576213
+        }
+      ],
+      "rounds": [
+        {
+          "round": 1,
+          "uplink_mb": 885.161808,
+          "cum_uplink_mb": 885.161808,
+          "train_loss": 0.687596672303265,
+          "agg_error": null
+        },
+        {
+          "round": 2,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 1770.282912,
+          "train_loss": 0.629739926595773,
+          "agg_error": null
+        },
+        {
+          "round": 3,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 2655.404016,
+          "train_loss": 0.535546063223765,
+          "agg_error": null
+        },
+        {
+          "round": 4,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 3540.52512,
+          "train_loss": 0.5201588686378229,
+          "agg_error": null
+        },
+        {
+          "round": 5,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 4425.646224,
+          "train_loss": 0.5050879327491635,
+          "agg_error": null
+        },
+        {
+          "round": 6,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 5310.767328,
+          "train_loss": 0.5039212494822485,
+          "agg_error": null
+        },
+        {
+          "round": 7,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 6195.888432,
+          "train_loss": 0.5195249265564406,
+          "agg_error": null
+        },
+        {
+          "round": 8,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 7081.009536,
+          "train_loss": 0.5677864035325391,
+          "agg_error": null
+        },
+        {
+          "round": 9,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 7966.13064,
+          "train_loss": 0.49647900524238747,
+          "agg_error": null
+        },
+        {
+          "round": 10,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 8851.251744,
+          "train_loss": 0.5051720238601168,
+          "agg_error": null
+        },
+        {
+          "round": 11,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 9736.372848,
+          "train_loss": 0.4986568180666793,
+          "agg_error": null
+        },
+        {
+          "round": 12,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 10621.493952,
+          "train_loss": 0.4584958826058677,
+          "agg_error": null
+        },
+        {
+          "round": 13,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 11506.615056,
+          "train_loss": 0.493392282298633,
+          "agg_error": null
+        },
+        {
+          "round": 14,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 12391.73616,
+          "train_loss": 0.491831192525015,
+          "agg_error": null
+        },
+        {
+          "round": 15,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 13276.857264,
+          "train_loss": 0.4649518856788139,
+          "agg_error": null
+        },
+        {
+          "round": 16,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 14161.978368,
+          "train_loss": 0.5172612189004818,
+          "agg_error": null
+        },
+        {
+          "round": 17,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 15047.099472,
+          "train_loss": 0.47402039773407434,
+          "agg_error": null
+        },
+        {
+          "round": 18,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 15932.220576,
+          "train_loss": 0.4460465610027313,
+          "agg_error": null
+        },
+        {
+          "round": 19,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 16817.34168,
+          "train_loss": 0.4813500750987303,
+          "agg_error": null
+        },
+        {
+          "round": 20,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 17702.462784,
+          "train_loss": 0.4544027147016355,
+          "agg_error": null
+        },
+        {
+          "round": 21,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 18587.583888,
+          "train_loss": 0.4930458374410158,
+          "agg_error": null
+        },
+        {
+          "round": 22,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 19472.704992,
+          "train_loss": 0.4509749625264971,
+          "agg_error": null
+        },
+        {
+          "round": 23,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 20357.826096,
+          "train_loss": 0.48179236112073776,
+          "agg_error": null
+        },
+        {
+          "round": 24,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 21242.9472,
+          "train_loss": 0.46474273609263556,
+          "agg_error": null
+        },
+        {
+          "round": 25,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 22128.068304,
+          "train_loss": 0.4965173536024633,
+          "agg_error": null
+        },
+        {
+          "round": 26,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 23013.189408,
+          "train_loss": 0.5040792707531225,
+          "agg_error": null
+        },
+        {
+          "round": 27,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 23898.310512,
+          "train_loss": 0.4460557555513723,
+          "agg_error": null
+        },
+        {
+          "round": 28,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 24783.431616,
+          "train_loss": 0.431705821581004,
+          "agg_error": null
+        },
+        {
+          "round": 29,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 25668.55272,
+          "train_loss": 0.4742153353013453,
+          "agg_error": null
+        },
+        {
+          "round": 30,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 26553.673824,
+          "train_loss": 0.46297681105456184,
+          "agg_error": null
+        },
+        {
+          "round": 31,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 27438.794928,
+          "train_loss": 0.4528123267172348,
+          "agg_error": null
+        },
+        {
+          "round": 32,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 28323.916032,
+          "train_loss": 0.45846650039865855,
+          "agg_error": null
+        },
+        {
+          "round": 33,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 29209.037136,
+          "train_loss": 0.47539572125034674,
+          "agg_error": null
+        },
+        {
+          "round": 34,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 30094.15824,
+          "train_loss": 0.46785292499476955,
+          "agg_error": null
+        },
+        {
+          "round": 35,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 30979.279344,
+          "train_loss": 0.4180437328208159,
+          "agg_error": null
+        },
+        {
+          "round": 36,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 31864.400448,
+          "train_loss": 0.45651616657241467,
+          "agg_error": null
+        },
+        {
+          "round": 37,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 32749.521552,
+          "train_loss": 0.3962732521994483,
+          "agg_error": null
+        },
+        {
+          "round": 38,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 33634.642656,
+          "train_loss": 0.4804248392936729,
+          "agg_error": null
+        },
+        {
+          "round": 39,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 34519.76376,
+          "train_loss": 0.4232215339850102,
+          "agg_error": null
+        },
+        {
+          "round": 40,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 35404.884864,
+          "train_loss": 0.4387441897507521,
+          "agg_error": null
+        },
+        {
+          "round": 41,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 36290.005968,
+          "train_loss": 0.45325955544554053,
+          "agg_error": null
+        },
+        {
+          "round": 42,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 37175.127072,
+          "train_loss": 0.43670330325230244,
+          "agg_error": null
+        },
+        {
+          "round": 43,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 38060.248176,
+          "train_loss": 0.47194515102143797,
+          "agg_error": null
+        },
+        {
+          "round": 44,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 38945.36928,
+          "train_loss": 0.428309095491256,
+          "agg_error": null
+        },
+        {
+          "round": 45,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 39830.490384,
+          "train_loss": 0.4435993096613813,
+          "agg_error": null
+        },
+        {
+          "round": 46,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 40715.611488,
+          "train_loss": 0.466019958823635,
+          "agg_error": null
+        },
+        {
+          "round": 47,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 41600.732592,
+          "train_loss": 0.4450685461273506,
+          "agg_error": null
+        },
+        {
+          "round": 48,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 42485.853696,
+          "train_loss": 0.4398875867371403,
+          "agg_error": null
+        },
+        {
+          "round": 49,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 43370.9748,
+          "train_loss": 0.45022511145188693,
+          "agg_error": null
+        },
+        {
+          "round": 50,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 44256.095904,
+          "train_loss": 0.38381899937632535,
+          "agg_error": null
+        },
+        {
+          "round": 51,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 45141.217008,
+          "train_loss": 0.48081086491722436,
+          "agg_error": null
+        },
+        {
+          "round": 52,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 46026.338112,
+          "train_loss": 0.42515113295632456,
+          "agg_error": null
+        },
+        {
+          "round": 53,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 46911.459216,
+          "train_loss": 0.3980675136581773,
+          "agg_error": null
+        },
+        {
+          "round": 54,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 47796.58032,
+          "train_loss": 0.4711640580956425,
+          "agg_error": null
+        },
+        {
+          "round": 55,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 48681.701424,
+          "train_loss": 0.4583655538126117,
+          "agg_error": null
+        },
+        {
+          "round": 56,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 49566.822528,
+          "train_loss": 0.5030735321618289,
+          "agg_error": null
+        },
+        {
+          "round": 57,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 50451.943632,
+          "train_loss": 0.4191405451191323,
+          "agg_error": null
+        },
+        {
+          "round": 58,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 51337.064736,
+          "train_loss": 0.44519108564903337,
+          "agg_error": null
+        },
+        {
+          "round": 59,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 52222.18584,
+          "train_loss": 0.4384393414393777,
+          "agg_error": null
+        },
+        {
+          "round": 60,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 53107.306944,
+          "train_loss": 0.509149909063819,
+          "agg_error": null
+        },
+        {
+          "round": 61,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 53992.428048,
+          "train_loss": 0.45873338711403666,
+          "agg_error": null
+        },
+        {
+          "round": 62,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 54877.549152,
+          "train_loss": 0.4524898764400387,
+          "agg_error": null
+        },
+        {
+          "round": 63,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 55762.670256,
+          "train_loss": 0.4789110544980282,
+          "agg_error": null
+        },
+        {
+          "round": 64,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 56647.79136,
+          "train_loss": 0.4174643760059206,
+          "agg_error": null
+        },
+        {
+          "round": 65,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 57532.912464,
+          "train_loss": 0.4730114173144102,
+          "agg_error": null
+        },
+        {
+          "round": 66,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 58418.033568,
+          "train_loss": 0.39692889958886163,
+          "agg_error": null
+        },
+        {
+          "round": 67,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 59303.154672,
+          "train_loss": 0.395617039297663,
+          "agg_error": null
+        },
+        {
+          "round": 68,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 60188.275776,
+          "train_loss": 0.42382169264324365,
+          "agg_error": null
+        },
+        {
+          "round": 69,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 61073.39688,
+          "train_loss": 0.40595051023133455,
+          "agg_error": null
+        },
+        {
+          "round": 70,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 61958.517984,
+          "train_loss": 0.46918564220858533,
+          "agg_error": null
+        },
+        {
+          "round": 71,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 62843.639088,
+          "train_loss": 0.42542051231222494,
+          "agg_error": null
+        },
+        {
+          "round": 72,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 63728.760192,
+          "train_loss": 0.4672796128849898,
+          "agg_error": null
+        },
+        {
+          "round": 73,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 64613.881296,
+          "train_loss": 0.47072384918906857,
+          "agg_error": null
+        },
+        {
+          "round": 74,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 65499.0024,
+          "train_loss": 0.44013584128004457,
+          "agg_error": null
+        },
+        {
+          "round": 75,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 66384.123504,
+          "train_loss": 0.4420854436521906,
+          "agg_error": null
+        },
+        {
+          "round": 76,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 67269.244608,
+          "train_loss": 0.48473625823057126,
+          "agg_error": null
+        },
+        {
+          "round": 77,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 68154.365712,
+          "train_loss": 0.44438593878987287,
+          "agg_error": null
+        },
+        {
+          "round": 78,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 69039.486816,
+          "train_loss": 0.4107098632745588,
+          "agg_error": null
+        },
+        {
+          "round": 79,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 69924.60792,
+          "train_loss": 0.4233827234378883,
+          "agg_error": null
+        },
+        {
+          "round": 80,
+          "uplink_mb": 885.121104,
+          "cum_uplink_mb": 70809.729024,
+          "train_loss": 0.4442832657978648,
+          "agg_error": null
+        }
+      ],
+      "heldout": {
+        "0": {
+          "mean_user_f1": 0.6264905925385555,
+          "pooled_macro_f1": 0.6916292939831964,
+          "accuracy": 0.7456192163811775,
+          "worst10_f1": 0.38842978210723506,
+          "mean_user_acc": 0.7460005000242962
+        },
+        "1": {
+          "mean_user_f1": 0.5644102966123871,
+          "pooled_macro_f1": 0.6270311608840492,
+          "accuracy": 0.6936404804095294,
+          "worst10_f1": 0.3498963870573217,
+          "mean_user_acc": 0.6927187222609589
+        },
+        "5": {
+          "mean_user_f1": 0.5650396983810348,
+          "pooled_macro_f1": 0.6331799227621904,
+          "accuracy": 0.7080790181794316,
+          "worst10_f1": 0.35852191648691084,
+          "mean_user_acc": 0.7100689635997313
+        }
+      },
+      "heldout_hmm": {
+        "0": {
+          "mean_user_f1": 0.6895608130679522,
+          "pooled_macro_f1": 0.7787274441503714,
+          "accuracy": 0.8277219925182122,
+          "worst10_f1": 0.40009765892200105,
+          "mean_user_acc": 0.8306601802948582
+        },
+        "1": {
+          "mean_user_f1": 0.6174247253706883,
+          "pooled_macro_f1": 0.6950982068790411,
+          "accuracy": 0.7727899192754479,
+          "worst10_f1": 0.39404466544862116,
+          "mean_user_acc": 0.7752805130280684
+        },
+        "5": {
+          "mean_user_f1": 0.6287800072479648,
+          "pooled_macro_f1": 0.7083419155129272,
+          "accuracy": 0.7903786834678742,
+          "worst10_f1": 0.3607768328274487,
+          "mean_user_acc": 0.7969351553358346
+        }
+      },
+      "heldout_transductive": null,
+      "before_personalization": null,
+      "client_acc_mean": 0.8086860034911356,
+      "client_acc_std": 0.15848134353628046,
+      "worst10_acc": 0.4443957301534142,
+      "client_acc": [
+        0.956,
+        0.7659574468085106,
+        0.6939655172413793,
+        0.9683794466403162,
+        0.8461538461538461,
+        0.5131578947368421,
+        0.9383886255924171,
+        0.7722772277227723,
+        0.8285714285714286,
+        0.8097826086956522,
+        0.7794871794871795,
+        0.9701492537313433,
+        0.7743362831858407,
+        0.41509433962264153,
+        0.812206572769953,
+        0.9344827586206896,
+        0.956989247311828,
+        0.9788135593220338,
+        0.945,
+        0.8229665071770335,
+        0.9939759036144579,
+        0.8629441624365483,
+        0.803088803088803,
+        0.6956521739130435,
+        0.7649572649572649,
+        0.9126984126984127,
+        0.9240506329113924,
+        0.8281938325991189,
+        0.5388888888888889,
+        0.8942307692307693,
+        0.8411764705882353,
+        0.5384615384615384,
+        0.9567307692307693,
+        0.3765432098765432,
+        0.7701149425287356,
+        0.20526315789473684,
+        0.8676470588235294,
+        0.9012345679012346,
+        0.8815165876777251,
+        0.8697916666666666,
+        0.8606060606060606,
+        0.7665198237885462,
+        0.6530612244897959,
+        0.9439252336448598,
+        0.984375,
+        0.3869047619047619,
+        0.9494949494949495,
+        0.7669902912621359,
+        0.9226519337016574,
+        0.8796296296296297,
+        0.9847908745247148,
+        0.9458128078817734,
+        0.9241071428571429,
+        0.9866071428571429,
+        0.9878048780487805,
+        1.0,
+        0.7962962962962963,
+        0.8932806324110671,
+        0.6906077348066298,
+        0.8287937743190662,
+        0.8704663212435233,
+        0.8638743455497382,
+        0.9254385964912281,
+        0.8476190476190476,
+        0.8858447488584474,
+        0.6111111111111112,
+        0.823943661971831,
+        0.8918918918918919,
+        0.9559471365638766,
+        0.7205882352941176,
+        0.6949152542372882,
+        0.7676348547717843,
+        0.9333333333333333,
+        0.3053097345132743,
+        0.788659793814433,
+        0.9132653061224489,
+        0.9209302325581395,
+        0.9256198347107438,
+        0.694980694980695,
+        0.8497854077253219,
+        0.8547008547008547,
+        0.9073170731707317,
+        0.788235294117647,
+        0.5735294117647058,
+        0.9615384615384616,
+        0.7013888888888888,
+        0.6363636363636364,
+        0.8969465648854962,
+        0.8773584905660378,
+        0.7348066298342542,
+        0.9221789883268483,
+        0.7598039215686274,
+        0.7383966244725738,
+        0.9020618556701031,
+        0.9272727272727272,
+        0.5164835164835165,
+        0.918918918918919,
+        0.7974683544303798,
+        0.5187165775401069,
+        0.9239766081871345,
+        0.7633587786259542,
+        0.6068965517241379,
+        0.6291666666666667,
+        0.8362068965517241,
+        0.855072463768116,
+        0.9198113207547169
+      ],
+      "macro_f1_hmm": 0.5665718613576213,
+      "accuracy_hmm": 0.8376243145273724,
+      "worst10_f1_hmm": 0.261482015050518,
+      "client_f1_std_hmm": 0.23573610365108189,
+      "per_class_f1_hmm": [
+        0.26987951807228916,
+        0.4644870349492672,
+        0.802124254328532,
+        0.9256132841913367,
+        0.6356877323420075,
+        0.3016393442622951
       ]
     },
     {
@@ -48932,20 +50334,22 @@
       "short": "FedAvg",
       "label": "FedAvg from scratch",
       "slot": 7,
-      "n": 3,
+      "n": 5,
       "seeds": [
         0,
         1,
-        2
+        2,
+        3,
+        4
       ],
-      "acc": 0.7837133887878943,
-      "acc_std": 0.009740900288393594,
-      "f1": 0.5243060678162269,
-      "f1_std": 0.031705918778152944,
-      "w10": 0.5397485593008069,
-      "w10_std": 0.018562044639326345,
-      "zero": 0.47653891198483445,
-      "zero_std": 0.011655571087567424,
+      "acc": 0.782080803257531,
+      "acc_std": 0.007445684445727625,
+      "f1": 0.5316013277690417,
+      "f1_std": 0.025766500369980797,
+      "w10": 0.53795323081782,
+      "w10_std": 0.02365309946218574,
+      "zero": 0.46094224700604813,
+      "zero_std": 0.024636205116733097,
       "few": null,
       "few_std": null,
       "few_label": null,
@@ -48959,20 +50363,22 @@
       "short": "V0",
       "label": "V0 \u00b7 Full fine-tuning",
       "slot": 1,
-      "n": 3,
+      "n": 5,
       "seeds": [
         0,
         1,
-        2
+        2,
+        3,
+        4
       ],
-      "acc": 0.8418754513563546,
-      "acc_std": 0.004797172718268501,
-      "f1": 0.7035371170797763,
-      "f1_std": 0.011434737761026204,
-      "w10": 0.6343032958546967,
-      "w10_std": 0.011095839510921164,
-      "zero": 0.620374489566495,
-      "zero_std": 0.0032139232872487925,
+      "acc": 0.8369622336301539,
+      "acc_std": 0.0063765007378509065,
+      "f1": 0.6998015015605313,
+      "f1_std": 0.00978190641056839,
+      "w10": 0.627923266574834,
+      "w10_std": 0.019153321150301675,
+      "zero": 0.620404206880063,
+      "zero_std": 0.013663903986264029,
       "few": null,
       "few_std": null,
       "few_label": null,
@@ -48982,24 +50388,55 @@
     {
       "encoder": "ssl_wearables",
       "encoder_display": "ssl-wearables",
+      "method": "v1_head_only",
+      "short": "V1",
+      "label": "V1 \u00b7 Head only",
+      "slot": 4,
+      "n": 5,
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "acc": 0.8366037215953954,
+      "acc_std": 0.008141599260863119,
+      "f1": 0.701142333963048,
+      "f1_std": 0.00893112075841608,
+      "w10": 0.6359771761353143,
+      "w10_std": 0.02594482328115894,
+      "zero": 0.6352008486552272,
+      "zero_std": 0.014578077272095888,
+      "few": null,
+      "few_std": null,
+      "few_label": null,
+      "transductive": false,
+      "uplink_mb_client_round": 0.27220822857142857
+    },
+    {
+      "encoder": "ssl_wearables",
+      "encoder_display": "ssl-wearables",
       "method": "v3_lora_exact",
       "short": "V3",
       "label": "V3 \u00b7 LoRA, exact avg",
       "slot": 3,
-      "n": 3,
+      "n": 5,
       "seeds": [
         0,
         1,
-        2
+        2,
+        3,
+        4
       ],
-      "acc": 0.8278595207723576,
-      "acc_std": 0.012145968011138155,
-      "f1": 0.6920036417536187,
-      "f1_std": 0.02368752037959312,
-      "w10": 0.5917862662365811,
-      "w10_std": 0.05752090580731664,
-      "zero": 0.6074866460448934,
-      "zero_std": 0.01599269607918652,
+      "acc": 0.8288711954214814,
+      "acc_std": 0.007216575755011094,
+      "f1": 0.6893639902514614,
+      "f1_std": 0.01931518301095301,
+      "w10": 0.6100835286837137,
+      "w10_std": 0.04132394470424869,
+      "zero": 0.6074981639412781,
+      "zero_std": 0.015382247310318552,
       "few": null,
       "few_std": null,
       "few_label": null,
@@ -49009,24 +50446,113 @@
     {
       "encoder": "ssl_wearables",
       "encoder_display": "ssl-wearables",
+      "method": "v5_abl_fixed_rank",
+      "short": "V5 fixed r=8",
+      "label": "V5 with one LoRA rank (r = 8) on every device",
+      "slot": 2,
+      "n": 5,
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "acc": 0.8295918771993854,
+      "acc_std": 0.011158998918551051,
+      "f1": 0.7036598141464643,
+      "f1_std": 0.012676616649140394,
+      "w10": 0.5182348172455827,
+      "w10_std": 0.04205179734113985,
+      "zero": 0.5486433641954138,
+      "zero_std": 0.019727932826653024,
+      "few": 0.5746353396913843,
+      "few_std": 0.018547765556715008,
+      "few_label": "5 min",
+      "transductive": false,
+      "uplink_mb_client_round": 1.2270322285714284
+    },
+    {
+      "encoder": "ssl_wearables",
+      "encoder_display": "ssl-wearables",
+      "method": "v5_abl_no_local_norm",
+      "short": "V5 \u2212norm/adapter",
+      "label": "V5 without local norm and input adapter",
+      "slot": 2,
+      "n": 5,
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "acc": 0.8386673449329152,
+      "acc_std": 0.008175634043323866,
+      "f1": 0.6950834834201187,
+      "f1_std": 0.011413307600654045,
+      "w10": 0.5752621566252115,
+      "w10_std": 0.020389350532815872,
+      "zero": 0.49796870442919855,
+      "zero_std": 0.01875424148674752,
+      "few": 0.5570190735551964,
+      "few_std": 0.017312226976206952,
+      "few_label": "5 min",
+      "transductive": false,
+      "uplink_mb_client_round": 0.8472243857142857
+    },
+    {
+      "encoder": "ssl_wearables",
+      "encoder_display": "ssl-wearables",
+      "method": "v5_abl_shared_head",
+      "short": "V5 \u2212personal head",
+      "label": "V5 with a shared classifier",
+      "slot": 2,
+      "n": 5,
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "acc": 0.8242447625338949,
+      "acc_std": 0.008072875970679492,
+      "f1": 0.702345528274767,
+      "f1_std": 0.001427598296050301,
+      "w10": 0.5583178614182361,
+      "w10_std": 0.02732106796128196,
+      "zero": 0.5387254279562647,
+      "zero_std": 0.017157572576729205,
+      "few": 0.5713568714439325,
+      "few_std": 0.014861881303591427,
+      "few_label": "5 min",
+      "transductive": false,
+      "uplink_mb_client_round": 0.8488083857142857
+    },
+    {
+      "encoder": "ssl_wearables",
+      "encoder_display": "ssl-wearables",
       "method": "v5_proposed",
       "short": "V5",
       "label": "V5 \u00b7 FedPEFT-IMU (proposed)",
       "slot": 2,
-      "n": 3,
+      "n": 5,
       "seeds": [
         0,
         1,
-        2
+        2,
+        3,
+        4
       ],
-      "acc": 0.8312214793401264,
-      "acc_std": 0.002926532862961566,
-      "f1": 0.7092421857924377,
-      "f1_std": 0.010815338376378129,
-      "w10": 0.5248044523881354,
-      "w10_std": 0.041216090902349484,
-      "zero": 0.5508235405644105,
-      "zero_std": 0.016521360379844748,
+      "acc": 0.8306736788309299,
+      "acc_std": 0.005171732307795982,
+      "f1": 0.7097925162224823,
+      "f1_std": 0.007707031176981599,
+      "w10": 0.5369249116719386,
+      "w10_std": 0.028532320410715257,
+      "zero": 0.5434675530964188,
+      "zero_std": 0.021667089609800565,
       "few": null,
       "few_std": null,
       "few_label": null,
@@ -49658,7 +51184,7 @@
   "findings": [
     "Against the first run, this pipeline changes federated macro-F1 by +0.082 on average (per window, 28 models; largest +0.204 for HALO V2). Classes stuck at F1 < 0.01: 35 before, 13 after.",
     "Mean federated macro-F1 per encoder, first run \u2192 now: LIMU-BERT 0.28 \u2192 0.36 per window \u2192 0.38 with temporal smoothing and local fine-tuning; ssl-wearables 0.61 \u2192 0.65 per window \u2192 0.74 with temporal smoothing and local fine-tuning; UniMTS 0.42 \u2192 0.53 per window \u2192 0.65 with temporal smoothing and local fine-tuning; HALO 0.42 \u2192 0.53 per window \u2192 0.64 with temporal smoothing and local fine-tuning.",
-    "HMM smoothing of each user's window sequence adds +0.059 macro-F1 on average across the federated models (best smoothed result 0.779).",
+    "HMM smoothing of each user's window sequence adds +0.054 macro-F1 on average across the federated models (best smoothed result 0.779).",
     "Centralized from scratch, HALO is the strongest architecture (macro-F1 0.591). Starting from the pretrained weights improves every encoder: LIMU-BERT +0.094, ssl-wearables +0.140, UniMTS +0.078, HALO +0.067 macro-F1.",
     "Training from scratch in the federation (non-IID users, 20 % participation) loses LIMU-BERT 0.080, ssl-wearables 0.137, UniMTS 0.294, HALO 0.246 macro-F1 against centralized training from scratch. This is the gap the pretrained encoders are meant to close.",
     "FedPEFT-IMU (V5) against full fine-tuning (V0), macro-F1: LIMU-BERT 0.449 vs 0.372 with 9x less uplink; ssl-wearables 0.697 vs 0.679 with 50x less uplink; UniMTS 0.646 vs 0.593 with 36x less uplink; HALO 0.629 vs 0.571 with 91x less uplink.",
@@ -49668,7 +51194,7 @@
     "LoRA rank (ssl-wearables, V3): r=2 0.676, r=4 0.677, r=8 0.688, r=16 0.673. The best rank is r=8 at 1.23 MB per client-round; a larger rank does not buy accuracy here.",
     "Highest worst-10 % client F1 per encoder: LIMU-BERT V5 0.214; ssl-wearables V1 0.446 (V5 0.342); UniMTS V4 0.398 (V5 0.311); HALO V0 0.405 (V5 0.311).",
     "New users, zero-shot (V5 = nearest global prototype; BatchNorm encoders first estimate their norm statistics from the new user's unlabelled windows): LIMU-BERT V5 0.300 vs V3 0.392; ssl-wearables V5 0.570 vs V3 0.625; UniMTS V5 0.481 vs V3 0.555; HALO V5 0.540 vs V3 0.580. On average the shared classifier of V3 transfers better to brand-new users than V5's prototype rule (-0.065); V5's advantage is on the devices that trained with it.",
-    "For 17 of 28 federated models, 5 min of labels score below zero-shot. The models with the weaker half of zero-shot scores gain +0.034 on average from 5 min of labels, the stronger half changes by -0.037. The few-shot fit already corrects for its class-balanced sample, so the remaining loss suggests the classifier over-fits the few labelled windows per class; regularising it towards the global classifier is the next step.",
+    "For 18 of 29 federated models, 5 min of labels score below zero-shot. The models with the weaker half of zero-shot scores gain +0.034 on average from 5 min of labels, the stronger half changes by -0.039. The few-shot fit already corrects for its class-balanced sample, so the remaining loss suggests the classifier over-fits the few labelled windows per class; regularising it towards the global classifier is the next step.",
     "Budget note: UniMTS ran with a reduced compute budget (see the callouts), so compare its methods with each other.",
     "All numbers come from one user split (seed 0). Differences of a few F1 points should be confirmed with the 'full' profile (3 held-out lists) before they are claimed."
   ]
